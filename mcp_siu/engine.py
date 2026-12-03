@@ -11,15 +11,16 @@ import hashlib, json, subprocess, sys
 from datetime import datetime
 from urllib.parse import urlparse
 
-RULESET_VERSION = "0.2.0"
+RULESET_VERSION = "0.2.1"
 REFERRAL_THRESHOLD = 40
 COUNT_KEYS = ("PASS", "FAIL", "NOT_OBSERVED", "EXCLUDED", "NOT_IMPLEMENTED")
 EXCERPT_CAP = 2048  # mcp_authscan._common: body[:2048]
 
 
-def _authscan_verify(path):
+def _authscan_verify(path, keys=None):
+    cmd = [sys.executable, "-m", "mcp_authscan.verify", "--json"] + (["--keys", keys] if keys else []) + [path]
     try:
-        p = subprocess.run([sys.executable, "-m", "mcp_authscan.verify", "--json", path],
+        p = subprocess.run(cmd,
                            capture_output=True, text=True, timeout=60)
         return p.returncode, json.loads(p.stdout)
     except Exception as ex:
@@ -121,7 +122,7 @@ INDICATORS = [
 ]
 
 
-def investigate(path):
+def investigate(path, keys=None):
     raw = open(path, "rb").read()
     out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "flags": []}
     try:
@@ -136,7 +137,7 @@ def investigate(path):
     except Exception as ex:
         out.update(verdict="INDETERMINATE", score=None, reason=f"not an mcp-authscan report: {type(ex).__name__}")
         return out
-    v = _authscan_verify(path)
+    v = _authscan_verify(path, keys)
     if v[0] is None:
         out.update(verdict="INDETERMINATE", score=None, reason=f"authscan verify did not run: {v[1]}")
         return out

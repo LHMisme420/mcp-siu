@@ -6,7 +6,7 @@ deterministic fraud verdict: `CLEAN` (0), `SUSPECT` (10), `COMPROMISED` (20) or
 `INDETERMINATE` (30).
 
     pip install mcp-authscan
-    python3 -m mcp_siu REPORT.json
+    python3 -m mcp_siu REPORT.json [--keys KEYS.json]
 
 ## Model
 
@@ -34,11 +34,13 @@ that `report_hash` does not cover.
 **Determinism:** the same report bytes and the same mcp-authscan version give
 the same output. The engine reads no wall clock.
 
-**Tested:** the 11 tests in `tests/test_engine.py` each mutate a real
+**Tested:** 14 tests mutate real mcp-authscan 1.1.55 reports (probe set 2026.11.30.2), one unsigned and one Ed25519-signed (test key; public anchor in `fixtures/test-keys.json`),
 mcp-authscan 1.1.55 report (probe set 2026.11.30.2) from a loopback OAuth
 fixture (`fixtures/oauth_fixture_server.py`).
 
+**Known gap (xfail):** `authorization` sits outside both report_hash and the signature, so a plausible swap cannot be detected here.
+
 **Planned:** a false-positive check of S01 and S04 against a corpus of real
-scans, behavior on signed reports, and an attack-traffic detector (track A).
+scans, and an attack-traffic detector (track A).
 
 v0.1 (synthetic bundle format) is kept in `mcp_siu/legacy/`, with its tests skipped.

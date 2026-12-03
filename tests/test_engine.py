@@ -68,3 +68,31 @@ def test_cli_exit_codes(tmp_path):
     assert subprocess.run([sys.executable, "-m", "mcp_siu", str(p)], capture_output=True).returncode == 0
     d = copy.deepcopy(REAL); d["counts"]["FAIL"] = 3; p.write_text(json.dumps(d))
     assert subprocess.run([sys.executable, "-m", "mcp_siu", str(p)], capture_output=True).returncode == 20
+
+
+# ---- signed report (Ed25519 test key; anchor in fixtures/test-keys.json)
+SIGNED = json.load(open(os.path.join(os.path.dirname(FIX), "authscan_2026.11.30.2_loopback_signed.json")))
+KEYS = os.path.join(os.path.dirname(FIX), "test-keys.json")
+
+def run_signed(d, tmp_path):
+    p = tmp_path / "s.json"; p.write_text(json.dumps(d)); return investigate(str(p), KEYS)
+
+def test_signed_report_clean(tmp_path):
+    r = run_signed(SIGNED, tmp_path)
+    assert r["verdict"] == "CLEAN" and r["flags"] == [] and r["authscan_verify"]["authenticity"] == "SIGNED BY", r
+
+def test_signed_counts_forged_signature_still_valid_siu_catches(tmp_path):
+    d = copy.deepcopy(SIGNED); d["counts"]["PASS"] = 6; d["counts"]["NOT_OBSERVED"] = 0
+    r = run_signed(d, tmp_path)
+    assert r["authscan_verify"] == {"catalog": "PINNED", "integrity": "INTACT", "authenticity": "SIGNED BY"}
+    assert r["verdict"] == "COMPROMISED" and ids(r) == ["H03_COUNTS_FORGED"]
+
+def test_signed_status_edit_breaks_signature(tmp_path):
+    d = copy.deepcopy(SIGNED); probe(d, 6)["status"] = "PASS"
+    assert run_signed(reseal(d), tmp_path)["verdict"] == "COMPROMISED"
+
+@pytest.mark.xfail(strict=True, reason="KNOWN GAP: authorization is outside report_hash AND signature; "
+                   "a plausible swap is undetectable by SIU. Fix belongs in mcp-authscan signature coverage.")
+def test_signed_authorization_swap_detected(tmp_path):
+    d = copy.deepcopy(SIGNED); d["authorization"]["authorized_by"] = "Someone Else"
+    assert run_signed(d, tmp_path)["verdict"] != "CLEAN"
