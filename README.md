@@ -22,7 +22,7 @@ that `report_hash` does not cover.
 
 | ID | Kind | Pts | Catches |
 |---|---|---|---|
-| H01_AUTHSCAN_VERIFY_FAILED | HARD | 100 | hash/signature broken, or stamp not in catalog |
+| H01_AUTHSCAN_VERIFY_FAILED | HARD | 100 | hash or signature broken (an unknown signer is S06; an uncheckable format/stamp gives INDETERMINATE) |
 | H02_TARGET_SPLICE | HARD | 100 | probe endpoint on a host other than `target` |
 | H03_COUNTS_FORGED | HARD | 100 | `counts` / `findings_count` disagree with the probe records (`counts` is outside report_hash) |
 | S01_BODY_DIGEST_MISMATCH | SOFT | 40 | an untruncated `body_excerpt` does not hash to `body_sha256` |
@@ -30,6 +30,7 @@ that `report_hash` does not cover.
 | S03_TIMELINE_ANOMALY | SOFT | 25 | authorization dated after the scan ran |
 | S04_EVIDENCE_REUSED | SOFT | 15 | identical response body across different endpoint paths |
 | S05_UNSIGNED | SOFT | 10 | report has integrity but no authenticity |
+| S06_UNKNOWN_SIGNER | SOFT | 40 | signed by a key not in the trust anchor (pass `--keys`) |
 
 **Determinism:** the same report bytes and the same mcp-authscan version give
 the same output. The engine reads no wall clock.
