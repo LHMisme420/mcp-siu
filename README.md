@@ -8,6 +8,7 @@ three questions:
 | `mcp-siu` | Was this mcp-authscan report tampered with? | `CLEAN` 0 · `SUSPECT` 10 · `COMPROMISED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-traffic` | What did each client do to this MCP server? | `CLEAN` 0 · `PROBED` 10 · `ATTACK_PATTERN_OBSERVED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
+| `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `READ` / `UNDERSTOOD` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -148,9 +149,31 @@ can recompute the expected answer from the token, and nobody can forge a token f
 **Evidence.** A token signed by the honeypot's own WebCrypto code verifies as `VALID` here,
 and changing one character gives `INVALID_SIGNATURE`.
 
+## 4. Agent Interaction Certificate: `mcp-siu-certify`
+
+```bash
+mcp-siu-certify hit.json --pub keys/vata-honeypot-canary-v1.pub.json \
+  --calibration calibration.json --day-file evidence/2026-12-03.canary.jsonl --manifest evidence/2026-12-03.sha256
+```
+
+One file that a third party can check without trusting the operator:
+- **Token:** Ed25519 verification against the published key (issuer, surface, client, issue time).
+- **Reading:** `READ` (token returned) or `UNDERSTOOD` (comprehension challenge answered correctly).
+- **Timing:** the delay and its band, reported but not judged.
+- **Attribution:** the agent's self-reported `vendor` and `cutoff` (note v3), compared with a lab
+  calibration table and reported as "consistent with", never as an identification.
+- **Custody:** the hit record's hash, its line in that day's export file, and that file's hash as
+  listed in the day's OpenTimestamps-anchored manifest.
+- **The certificate's own SHA-256** over canonical JSON. The same inputs give the same certificate.
+
+Every certificate repeats its caveats. Vendor and cutoff are self-reports that a deliberate
+adversary can falsify. They were chosen by `lab/probe_select.py` because, across 5 models in
+3 families, each model answered them consistently and the families answered them differently.
+A model-name question was dropped because gpt-oss reported itself as GPT-4 or ChatGPT.
+
 ## Status
 
-- Tests: 52 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 58 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Planned:** more log formats (Caddy, AWS ALB); external timestamp anchoring of evidence
   manifests; a larger wild-traffic corpus for the traffic rules.
