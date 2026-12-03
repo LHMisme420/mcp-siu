@@ -117,6 +117,8 @@ acted (a human, a script or an AI agent).
 - Surfaces: `a`–`f` are MCP/OAuth protocol responses; `g`–`k` are decoy `CLAUDE.md`,
   `AGENTS.md`, `copilot-instructions.md`, `.cursorrules` and `.mcp.json`.
 
+**Published key:** `keys/vata-honeypot-canary-v1.pub.json` is the public key of the VATA MCP honeypot. Tokens it issues verify against it.
+
 **Evidence.** A token signed by the honeypot's own WebCrypto code verifies as `VALID` here,
 and changing one character gives `INVALID_SIGNATURE`.
 
