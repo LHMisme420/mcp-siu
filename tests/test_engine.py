@@ -91,8 +91,26 @@ def test_signed_status_edit_breaks_signature(tmp_path):
     d = copy.deepcopy(SIGNED); probe(d, 6)["status"] = "PASS"
     assert run_signed(reseal(d), tmp_path)["verdict"] == "COMPROMISED"
 
-@pytest.mark.xfail(strict=True, reason="KNOWN GAP: authorization is outside report_hash AND signature; "
-                   "a plausible swap is undetectable by SIU. Fix belongs in mcp-authscan signature coverage.")
+@pytest.mark.xfail(strict=True, reason="KNOWN GAP on sig_version <=5 reports: authorization is outside report_hash AND signature; "
+                   "a plausible swap is undetectable by SIU. Fixed for new reports by mcp-authscan 1.1.56 (sig_version 6).")
 def test_signed_authorization_swap_detected(tmp_path):
     d = copy.deepcopy(SIGNED); d["authorization"]["authorized_by"] = "Someone Else"
     assert run_signed(d, tmp_path)["verdict"] != "CLEAN"
+
+
+# ---- sig_version 6 (mcp-authscan >= 1.1.56): the scan record is signed
+V6 = json.load(open(os.path.join(os.path.dirname(FIX), "authscan_1.1.56_loopback_signed_v6.json")))
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["authorization"].update(authorized_by="Someone Else"),
+    lambda d: d["counts"].update(PASS=6, NOT_OBSERVED=0),
+    lambda d: d.update(run_started_at="2020-01-01T00:00:00+00:00"),
+], ids=["authorization_swap", "counts", "run_started_at"])
+def test_v6_scan_record_tamper_is_compromised(tmp_path, edit):
+    d = copy.deepcopy(V6); edit(d)
+    r = run_signed(d, tmp_path)
+    assert r["verdict"] == "COMPROMISED" and "H01_AUTHSCAN_VERIFY_FAILED" in ids(r), r
+
+def test_v6_report_clean(tmp_path):
+    r = run_signed(V6, tmp_path)
+    assert r["verdict"] == "CLEAN" and r["flags"] == [], r

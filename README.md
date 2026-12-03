@@ -5,7 +5,7 @@ A Special Investigations Unit for MCP scan pipelines. It reads a native
 deterministic fraud verdict: `CLEAN` (0), `SUSPECT` (10), `COMPROMISED` (20) or
 `INDETERMINATE` (30).
 
-    pip install mcp-authscan
+    pip install -r requirements.txt   # mcp-authscan>=1.1.56
     python3 -m mcp_siu REPORT.json [--keys KEYS.json]
 
 ## Model
@@ -38,7 +38,7 @@ the same output. The engine reads no wall clock.
 mcp-authscan 1.1.55 report (probe set 2026.11.30.2) from a loopback OAuth
 fixture (`fixtures/oauth_fixture_server.py`).
 
-**Known gap (xfail):** `authorization` sits outside both report_hash and the signature, so a plausible swap cannot be detected here.
+**Known gap (xfail), sig_version <=5 reports only:** `authorization` sits outside both report_hash and the signature, so a plausible swap cannot be detected. mcp-authscan 1.1.56 (sig_version 6) signs the scan record; tampering with a v6 report fails H01.
 
 **Planned:** a false-positive check of S01 and S04 against a corpus of real
 scans, and an attack-traffic detector (track A).

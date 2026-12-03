@@ -11,7 +11,7 @@ import hashlib, json, subprocess, sys
 from datetime import datetime
 from urllib.parse import urlparse
 
-RULESET_VERSION = "0.2.1"
+RULESET_VERSION = "0.2.2"
 REFERRAL_THRESHOLD = 40
 COUNT_KEYS = ("PASS", "FAIL", "NOT_OBSERVED", "EXCLUDED", "NOT_IMPLEMENTED")
 EXCERPT_CAP = 2048  # mcp_authscan._common: body[:2048]
@@ -34,8 +34,8 @@ def _date(s):
         return None
 
 
-def _scored(d):  # probes counted in d["counts"]: integer probe_id only (DESC-* are outside)
-    return [p for p in d["probes"] if isinstance(p.get("probe_id"), int)]
+def _scored(d):  # probes counted in d["counts"]: every row except description rows (DESC-*), as mcp-authscan counts them
+    return [p for p in d["probes"] if not str(p.get("probe_id", "")).startswith("DESC-")]
 
 
 # ---------- indicators: fn(report, verify_result) -> reason or None

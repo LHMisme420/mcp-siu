@@ -1,0 +1,85 @@
+{
+  "capture": {
+    "reasons": [
+      "initialize returned status 401",
+      "tools/list returned status 401",
+      "prompts/list returned status 401",
+      "resources/list returned status 401"
+    ],
+    "status": "refused"
+  },
+  "coverage": {
+    "excluded": 8,
+    "fail": 0,
+    "in_scope": 7,
+    "not_observed": 2,
+    "pass": 5
+  },
+  "excluded": [
+    {
+      "missing_prerequisite": "No client credential supplied",
+      "probe_id": "11:token-audience"
+    },
+    {
+      "missing_prerequisite": "credential-free response needed; HTTP 401 requires one",
+      "probe_id": "13:cross-origin read on the MCP endpoint"
+    },
+    {
+      "missing_prerequisite": "no authorised request budget supplied, so no request was sent",
+      "probe_id": "14:rate limiting on the endpoint"
+    },
+    {
+      "missing_prerequisite": "sibling transport answered 400",
+      "probe_id": "15:alternate transport on the same host"
+    },
+    {
+      "missing_prerequisite": "No client credential, so no credentialed request was sent",
+      "probe_id": "4:token-cors"
+    },
+    {
+      "missing_prerequisite": "No JWKS endpoint",
+      "probe_id": "5:jwks-keys"
+    },
+    {
+      "missing_prerequisite": "No client_id to build an authorization request (MCPAUTHSCAN_CLIENT_ID not set)",
+      "probe_id": "7:pkce-s256"
+    },
+    {
+      "missing_prerequisite": "No registered redirect_uri to compare against",
+      "probe_id": "8:redirect-uri-exact"
+    }
+  ],
+  "not_observed": [
+    {
+      "probe_id": "6:password-grant",
+      "reason": "No client credential supplied: the token endpoint answered without an error code, so this could not be evaluated"
+    },
+    {
+      "probe_id": "9:client-auth",
+      "reason": "No client credential supplied: the token endpoint answered without an error code, so this could not be evaluated"
+    }
+  ],
+  "observed_at": {
+    "end": "2026-12-03T13:25:26Z",
+    "start": "2026-12-03T13:25:26Z"
+  },
+  "report_hash": "2becf3b953f819b6ccfda6aacdbf6107f8f148e21a6bb52aa59f8b47af44136c",
+  "scanner": {
+    "name": "mcp-authscan",
+    "probe_set_version": "2026.12.01.1",
+    "version": "1.1.56"
+  },
+  "schema": "observation-v1",
+  "state": {
+    "access_class": "anonymous",
+    "instructions_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "prompts": [],
+    "resources": [],
+    "state_id": "f91b3009b031cd660ff79f978b7b6c5ac0b85530ff93e55b2c173f9cdd743f52",
+    "state_version": "1",
+    "surface_digest": "e498b97c37656b596d8b93bc1fb01bfa568ae69f61435908d643dc6cb386a256",
+    "tools": []
+  },
+  "state_id": "f91b3009b031cd660ff79f978b7b6c5ac0b85530ff93e55b2c173f9cdd743f52",
+  "target": "http://127.0.0.1:8766/mcp"
+}
