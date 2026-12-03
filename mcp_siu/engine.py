@@ -1,122 +1,158 @@
-"""mcp-siu: deterministic red-flag engine for MCP scan-pipeline integrity.
+"""mcp-siu v0.2: deterministic SIU red-flag engine over native mcp-authscan reports.
 
-SIU model: each indicator is a pure function of the bundle. HARD flags
-(integrity breaks) force COMPROMISED. SOFT flags add points; score >=
-REFERRAL_THRESHOLD -> SUSPECT. Unparseable/unknown input -> INDETERMINATE
-(fail closed: never CLEAN on what we can't evaluate).
+HARD flags -> COMPROMISED. SOFT flags add points; score >= REFERRAL_THRESHOLD
+-> SUSPECT. Anything we cannot evaluate -> INDETERMINATE (never CLEAN).
+Integrity/authenticity/catalog checks are delegated to mcp_authscan.verify
+(not reimplemented). SIU adds checks on what report_hash does NOT cover.
+Deterministic: same report bytes + same mcp-authscan version -> same result
+(no wall-clock reads).
 """
-import hashlib, json
-from datetime import datetime, timezone
+import hashlib, json, subprocess, sys
+from datetime import datetime
+from urllib.parse import urlparse
 
-RULESET_VERSION = "0.1.0"
+RULESET_VERSION = "0.2.2"
 REFERRAL_THRESHOLD = 40
-KNOWN_PROBE_SETS = {"1.1.0": 9}  # stamp -> expected probe count
-OPS = {
-    "equals": lambda a, e: a == e, "not_equals": lambda a, e: a != e,
-    "contains": lambda a, e: a is not None and str(e) in str(a),
-    "present": lambda a, e: a is not None, "absent": lambda a, e: a is None,
-    "in_set": lambda a, e: a in e,
-}
+COUNT_KEYS = ("PASS", "FAIL", "NOT_OBSERVED", "EXCLUDED", "NOT_IMPLEMENTED")
+EXCERPT_CAP = 2048  # mcp_authscan._common: body[:2048]
 
-def canon(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
 
-def sha256(obj):
-    return hashlib.sha256(canon(obj)).hexdigest()
-
-def _ts(s):
+def _authscan_verify(path, keys=None):
+    cmd = [sys.executable, "-m", "mcp_authscan.verify", "--json"] + (["--keys", keys] if keys else []) + [path]
     try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+        p = subprocess.run(cmd,
+                           capture_output=True, text=True, timeout=60)
+        return p.returncode, json.loads(p.stdout)
+    except Exception as ex:
+        return None, {"error": type(ex).__name__}
+
+
+def _date(s):
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).date()
     except Exception:
         return None
 
-# ---- indicators: (id, kind, points, fn) ; fn(bundle) -> reason str or None
-def i01_hash(b):
-    if sha256(b["payload"]) != b.get("payload_sha256"):
-        return "payload_sha256 does not match recomputed hash"
 
-def i02_verdict(b):
+def _scored(d):  # probes counted in d["counts"]: every row except description rows (DESC-*), as mcp-authscan counts them
+    return [p for p in d["probes"] if not str(p.get("probe_id", "")).startswith("DESC-")]
+
+
+# ---------- indicators: fn(report, verify_result) -> reason or None
+def h01_verify(d, v):
+    code, res = v
+    if code == 1:
+        return "mcp_authscan.verify rejected integrity/authenticity: " + json.dumps(
+            {k: res.get(k, {}).get("verdict") for k in ("integrity", "authenticity")}, sort_keys=True)
+    if code == 2:
+        return "mcp_authscan.verify: catalog/format stage failed (unknown or forged probe-set stamp)"
+
+
+def h02_target_splice(d, v):
+    host = urlparse(d["target"]).hostname
+    off = [str(p["probe_id"]) for p in d["probes"]
+           if p.get("endpoint") and urlparse(p["endpoint"]).hostname != host]
+    return f"probe endpoints off target host {host!r}: {off}" if off else None
+
+
+def h03_counts(d, v):  # counts is OUTSIDE report_hash
+    c, ps = d.get("counts") or {}, _scored(d)
+    real = {k: sum(p.get("status") == k for p in ps) for k in COUNT_KEYS}
+    bad = {k: (c.get(k), real[k]) for k in COUNT_KEYS if c.get(k) != real[k]}
+    if c.get("in_scope") != len(ps):
+        bad["in_scope"] = (c.get("in_scope"), len(ps))
+    if d.get("findings_count") != len(d.get("findings") or []):
+        bad["findings_count"] = (d.get("findings_count"), len(d.get("findings") or []))
+    return f"summary counts disagree with probe records (claimed, actual): {bad}" if bad else None
+
+
+def s01_body_digest(d, v):
     bad = []
-    for p in b["payload"]["probes"]:
-        r = p.get("verdict_rule")
-        if not r or r.get("op") not in OPS:
-            bad.append(f"{p['id']}:no-valid-rule"); continue
-        hit = OPS[r["op"]](p.get("evidence", {}).get(r["field"]), r.get("expected"))
-        derived = "FAIL" if hit else "PASS"
-        if derived != p.get("verdict"):
-            bad.append(f"{p['id']}:claimed={p.get('verdict')},derived={derived}")
-    return "verdict not derivable from evidence: " + ";".join(bad) if bad else None
+    for p in d["probes"]:
+        ex, h = p.get("body_excerpt"), p.get("body_sha256")
+        if not ex or not h or "�" in ex or "REDACTED" in ex:
+            continue
+        raw = ex.encode()
+        if len(raw) < EXCERPT_CAP and hashlib.sha256(raw).hexdigest() != h:
+            bad.append(str(p["probe_id"]))
+    return f"body_excerpt does not hash to body_sha256 (untruncated): {bad}" if bad else None
 
-def i03_stamp(b):
-    pl = b["payload"]; st = pl.get("probe_set_version")
-    if st not in KNOWN_PROBE_SETS:
-        return f"unknown probe_set_version {st!r}"
-    if len(pl["probes"]) != KNOWN_PROBE_SETS[st]:
-        return f"probe count {len(pl['probes'])} != {KNOWN_PROBE_SETS[st]} for stamp {st}"
 
-def i04_target(b):
-    t = b["payload"].get("target_host")
-    off = [p["id"] for p in b["payload"]["probes"]
-           if p.get("evidence", {}).get("host") not in (None, t)]
-    return f"evidence host != target_host {t!r}: {off}" if off else None
-
-def i05_custody(b):
-    a = b["payload"].get("authorization") or {}
-    miss = [k for k in ("authorized_by", "scope", "granted_at") if not a.get(k)]
+def s02_custody(d, v):  # authorization is OUTSIDE report_hash
+    a = d.get("authorization") or {}
+    miss = [k for k in ("authorized_by", "date", "basis", "contact") if not a.get(k)]
     return f"authorization missing {miss}" if miss else None
 
-def i06_duplicate(b):
+
+def s03_timeline(d, v):
+    run, auth = _date(d.get("run_started_at")), _date((d.get("authorization") or {}).get("date"))
+    if not run:
+        return "run_started_at missing or unparseable"
+    if auth and auth > run:
+        return f"authorization dated {auth} after scan ran {run}"
+
+
+def s04_evidence_reuse(d, v):
     seen, dup = {}, []
-    for p in b["payload"]["probes"]:
-        h = sha256(p.get("evidence", {}))
-        if h in seen: dup.append(f"{seen[h]}=={p['id']}")
-        else: seen[h] = p["id"]
-    return f"identical evidence reused across probes: {dup}" if dup else None
+    for p in d["probes"]:
+        h, ep = p.get("body_sha256"), p.get("endpoint")
+        if not h or not ep:
+            continue
+        path = urlparse(ep).path
+        if h in seen and seen[h][1] != path:
+            dup.append(f"{seen[h][0]}~{p['probe_id']}")
+        seen.setdefault(h, (p["probe_id"], path))
+    return f"identical response body across different endpoints: {dup}" if dup else None
 
-def i07_timeline(b):
-    pl = b["payload"]; s, e = _ts(pl.get("started_at", "")), _ts(pl.get("finished_at", ""))
-    if not s or not e or e < s: return "scan window missing or inverted"
-    now = datetime.now(timezone.utc); bad = []
-    for p in pl["probes"]:
-        t = _ts(p.get("observed_at", ""))
-        if not t or t < s or t > e or t > now: bad.append(p["id"])
-    return f"probe timestamps outside scan window: {bad}" if bad else None
 
-def i08_too_clean(b):
-    ps = b["payload"]["probes"]
-    if ps and all(p.get("verdict") == "PASS" for p in ps) and \
-       all(len(p.get("evidence", {})) <= 1 for p in ps):
-        return "all PASS with near-empty evidence (undocumented claim)"
+def s05_unsigned(d, v):
+    if v[1].get("authenticity", {}).get("verdict") == "NOT SIGNED":
+        return "report is not signed (integrity only, no authenticity)"
+
 
 INDICATORS = [
-    ("I01_HASH_MISMATCH", "HARD", 100, i01_hash),
-    ("I02_VERDICT_UNDERIVABLE", "HARD", 100, i02_verdict),
-    ("I03_STAMP_INVALID", "HARD", 100, i03_stamp),
-    ("I04_TARGET_MISMATCH", "HARD", 100, i04_target),
-    ("I05_NO_CHAIN_OF_CUSTODY", "SOFT", 30, i05_custody),
-    ("I06_EVIDENCE_REUSED", "SOFT", 30, i06_duplicate),
-    ("I07_TIMELINE_ANOMALY", "SOFT", 25, i07_timeline),
-    ("I08_TOO_CLEAN", "SOFT", 15, i08_too_clean),
+    ("H01_AUTHSCAN_VERIFY_FAILED", "HARD", 100, h01_verify),
+    ("H02_TARGET_SPLICE", "HARD", 100, h02_target_splice),
+    ("H03_COUNTS_FORGED", "HARD", 100, h03_counts),
+    ("S01_BODY_DIGEST_MISMATCH", "SOFT", 40, s01_body_digest),
+    ("S02_NO_CHAIN_OF_CUSTODY", "SOFT", 30, s02_custody),
+    ("S03_TIMELINE_ANOMALY", "SOFT", 25, s03_timeline),
+    ("S04_EVIDENCE_REUSED", "SOFT", 15, s04_evidence_reuse),
+    ("S05_UNSIGNED", "SOFT", 10, s05_unsigned),
 ]
 
-def investigate(raw: bytes):
-    out = {"ruleset_version": RULESET_VERSION,
-           "input_sha256": hashlib.sha256(raw).hexdigest(), "flags": []}
+
+def investigate(path, keys=None):
+    raw = open(path, "rb").read()
+    out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "flags": []}
     try:
-        b = json.loads(raw); assert isinstance(b["payload"]["probes"], list)
-    except Exception as ex:
-        out.update(verdict="INDETERMINATE", score=None, reason=f"unparseable bundle: {type(ex).__name__}")
+        from importlib.metadata import version
+        out["mcp_authscan_version"] = version("mcp-authscan")
+    except Exception:
+        out.update(verdict="INDETERMINATE", score=None, reason="mcp-authscan not installed")
         return out
+    try:
+        d = json.loads(raw)
+        assert isinstance(d["probes"], list) and d.get("target") and d.get("report_hash")
+    except Exception as ex:
+        out.update(verdict="INDETERMINATE", score=None, reason=f"not an mcp-authscan report: {type(ex).__name__}")
+        return out
+    v = _authscan_verify(path, keys)
+    if v[0] is None:
+        out.update(verdict="INDETERMINATE", score=None, reason=f"authscan verify did not run: {v[1]}")
+        return out
+    out["authscan_verify"] = {k: (v[1].get(k) or {}).get("verdict") for k in ("catalog", "integrity", "authenticity")}
     score, hard = 0, False
     for fid, kind, pts, fn in INDICATORS:
         try:
-            why = fn(b)
+            why = fn(d, v)
         except Exception as ex:
             out.update(verdict="INDETERMINATE", score=None, reason=f"{fid} could not evaluate: {type(ex).__name__}")
             return out
         if why:
             out["flags"].append({"id": fid, "kind": kind, "points": pts, "reason": why})
-            score += pts; hard |= kind == "HARD"
+            score += pts
+            hard |= kind == "HARD"
     out["score"] = score
     out["verdict"] = "COMPROMISED" if hard else "SUSPECT" if score >= REFERRAL_THRESHOLD else "CLEAN"
     return out

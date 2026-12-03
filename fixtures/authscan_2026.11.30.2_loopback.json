@@ -1,0 +1,415 @@
+{
+ "authorization": {
+  "assessed_by": "Leroy H. Mason",
+  "authorized_by": "Leroy H. Mason",
+  "basis": "owner",
+  "contact": "lhmisme2011@gmail.com",
+  "date": "2026-12-03"
+ },
+ "client_registration": [
+  {
+   "authorization_server": "http://127.0.0.1:8766",
+   "client_deleted": null,
+   "client_id": null,
+   "client_registered": false,
+   "client_removal": "no client was registered by this run",
+   "client_source": "none",
+   "credential_grant_client_source": "none",
+   "redirect_candidates_tried": [],
+   "redirect_uri": "(none)",
+   "registered_client_id": null,
+   "registration": "not attempted: client registration is off (enable with --register-client)",
+   "token_revocation": null,
+   "token_revocation_unconfirmed": null,
+   "token_types_unconfirmed": []
+  }
+ ],
+ "completed": true,
+ "content_observed": {
+  "credential_context": "unknown",
+  "inspected": {},
+  "operations": [],
+  "reasons": [
+   "session not established: initialize returned HTTP 401"
+  ],
+  "session_established": false,
+  "version": "2026.11.25.1"
+ },
+ "counts": {
+  "EXCLUDED": 8,
+  "FAIL": 0,
+  "NOT_IMPLEMENTED": 0,
+  "NOT_OBSERVED": 2,
+  "PASS": 4,
+  "attempted": 6,
+  "in_scope": 14
+ },
+ "coverage": 0.6667,
+ "description_probe": {
+  "calibration_version": "2026.11.28.1",
+  "phrases_version": "2026.11.28.1",
+  "rules_version": "2026.11.28.2"
+ },
+ "discovery_status": null,
+ "evidence": {
+  "scheme": "evidence-binding-v3",
+  "states": [
+   {
+    "access_class": "anonymous",
+    "ledger": null,
+    "ledger_head": null,
+    "prior_row": null,
+    "state_id": "f91b3009b031cd660ff79f978b7b6c5ac0b85530ff93e55b2c173f9cdd743f52"
+   }
+  ]
+ },
+ "evidence_hash": "983afaff247a801b1b6391b5a64a9f4ee2822ce97e9668f6225789d8f4c9ad7a",
+ "evidence_hash_scheme": "probe-evidence-v1",
+ "excluded": [
+  {
+   "name": "token-cors",
+   "reason": "No client credential, so no credentialed request was sent"
+  },
+  {
+   "name": "jwks-keys",
+   "reason": "No JWKS endpoint"
+  },
+  {
+   "name": "pkce-s256",
+   "reason": "No client_id to build an authorization request (MCPAUTHSCAN_CLIENT_ID not set)"
+  },
+  {
+   "name": "redirect-uri-exact",
+   "reason": "No registered redirect_uri to compare against"
+  },
+  {
+   "name": "token-audience",
+   "reason": "No client credential supplied"
+  },
+  {
+   "name": "cross-origin read on the MCP endpoint",
+   "reason": "credential-free response needed; HTTP 401 requires one"
+  },
+  {
+   "name": "rate limiting on the endpoint",
+   "reason": "no authorised request budget supplied, so no request was sent"
+  },
+  {
+   "name": "alternate transport on the same host",
+   "reason": "sibling transport answered 400"
+  }
+ ],
+ "exit_code": 5,
+ "exit_condition": "not_observed_present",
+ "exit_contract": "2026.11.02.4",
+ "fail_on": "high",
+ "findings": [],
+ "findings_count": 0,
+ "hash_covers": [
+  "coverage",
+  "findings",
+  "findings_count",
+  "hash_scheme",
+  "probe_set_version",
+  "probes",
+  "severity_counts",
+  "status",
+  "target",
+  "total_checks"
+ ],
+ "hash_scheme": "verdict-v4",
+ "not_implemented": [],
+ "not_tested": [
+  "MCP resource endpoint behavior (only OAuth server configuration assessed via RFC 9728 \u2192 RFC 8414 discovery)",
+  "Source code review and design patterns",
+  "Dependency vulnerabilities (CVE check)",
+  "Secrets in repository history",
+  "Comments and documentation",
+  "Rate limiting (excluded): no authorised request budget supplied, so no request was sent"
+ ],
+ "owasp_mapping_version": "2026.11.28.1",
+ "probe_set_version": "2026.11.30.2",
+ "probes": [
+  {
+   "body_excerpt": "{\"issuer\": \"http://127.0.0.1:8766\"}",
+   "body_sha256": "cd481800352cbbe52de2baf6cc866ea85c23f386d540246a267da45514ea47c9",
+   "detail": "issuer=http://127.0.0.1:8766 base_url=http://127.0.0.1:8766",
+   "endpoint": "http://127.0.0.1:8766/.well-known/oauth-authorization-server",
+   "headers_observed": {},
+   "http_status": 200,
+   "limitation": null,
+   "name": "issuer-identity",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 1,
+   "severity": null,
+   "status": "PASS"
+  },
+  {
+   "body_excerpt": "{\"resource\": \"http://127.0.0.1:8766/mcp\"}",
+   "body_sha256": "96ce996b4f14f8542a92611d2fa83f2f915f9763d466e74e2f34853116d0b01a",
+   "detail": "resource=http://127.0.0.1:8766/mcp mcp_url=http://127.0.0.1:8766/mcp",
+   "endpoint": "http://127.0.0.1:8766/mcp",
+   "headers_observed": {},
+   "http_status": 200,
+   "limitation": null,
+   "name": "resource-binding",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 2,
+   "severity": null,
+   "status": "PASS"
+  },
+  {
+   "body_excerpt": "{\"authorization_servers\": [\"http://127.0.0.1:8766\"]}",
+   "body_sha256": "42979db01f7fd89509b350a54577afc470f6d0a704bf99180f949ff0735741a0",
+   "detail": "authorization_servers=http://127.0.0.1:8766",
+   "endpoint": "http://127.0.0.1:8766/mcp",
+   "headers_observed": {},
+   "http_status": 200,
+   "limitation": null,
+   "name": "resource-authservers",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 12,
+   "severity": null,
+   "status": "PASS"
+  },
+  {
+   "body_excerpt": "{\"error\": \"invalid_grant\"}",
+   "body_sha256": "ea4a39b37bfd58ee673752f9a2052d2656c8d808d951cd5427efb86a6191a6d2",
+   "detail": "Cache-Control: no-store",
+   "endpoint": "http://127.0.0.1:8766/token",
+   "headers_observed": {},
+   "http_status": 400,
+   "limitation": null,
+   "name": "token-cache-control",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 3,
+   "severity": null,
+   "status": "PASS"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": null,
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "No client credential, so no credentialed request was sent",
+   "name": "token-cors",
+   "prerequisite_met": false,
+   "prerequisites": [
+    "a client credential, registered or MCPAUTHSCAN_CLIENT_ID"
+   ],
+   "probe_class": "authserver",
+   "probe_id": 4,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": null,
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "No JWKS endpoint",
+   "name": "jwks-keys",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 5,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "{\"error\": \"invalid_grant\"}",
+   "body_sha256": "ea4a39b37bfd58ee673752f9a2052d2656c8d808d951cd5427efb86a6191a6d2",
+   "detail": null,
+   "endpoint": "http://127.0.0.1:8766/token",
+   "headers_observed": {},
+   "http_status": 400,
+   "limitation": "No client credential supplied: the token endpoint answered without an error code, so this could not be evaluated",
+   "name": "password-grant",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 6,
+   "severity": null,
+   "status": "NOT_OBSERVED"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": "Dynamic client registration unavailable: not attempted: client registration is off (enable with --register-client)",
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "No client_id to build an authorization request (MCPAUTHSCAN_CLIENT_ID not set)",
+   "name": "pkce-s256",
+   "prerequisite_met": false,
+   "prerequisites": [
+    "client_id"
+   ],
+   "probe_class": "authserver",
+   "probe_id": 7,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": "Dynamic client registration unavailable: not attempted: client registration is off (enable with --register-client)",
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "No registered redirect_uri to compare against",
+   "name": "redirect-uri-exact",
+   "prerequisite_met": false,
+   "prerequisites": [
+    "client_id",
+    "redirect_uri"
+   ],
+   "probe_class": "authserver",
+   "probe_id": 8,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "{\"error\": \"invalid_grant\"}",
+   "body_sha256": "ea4a39b37bfd58ee673752f9a2052d2656c8d808d951cd5427efb86a6191a6d2",
+   "detail": null,
+   "endpoint": "http://127.0.0.1:8766/token",
+   "headers_observed": {},
+   "http_status": 400,
+   "limitation": "No client credential supplied: the token endpoint answered without an error code, so this could not be evaluated",
+   "name": "client-auth",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": "authserver",
+   "probe_id": 9,
+   "severity": null,
+   "status": "NOT_OBSERVED"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": null,
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "No client credential supplied",
+   "name": "token-audience",
+   "prerequisite_met": false,
+   "prerequisites": [
+    "an accepted client credential"
+   ],
+   "probe_class": "authserver",
+   "probe_id": 11,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "{\"error\": \"unauthorized\"}",
+   "body_sha256": "9df366cd61d0e8a1bd9c4462d4f032e5317b2708d154047affa816e234518f34",
+   "detail": null,
+   "endpoint": "http://127.0.0.1:8766/mcp",
+   "headers_observed": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer resource_metadata=\"http://127.0.0.1:8766/.well-known/oauth-protected-resource\""
+   },
+   "http_status": 401,
+   "limitation": "credential-free response needed; HTTP 401 requires one",
+   "name": "cross-origin read on the MCP endpoint",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": null,
+   "probe_id": 13,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "",
+   "body_sha256": null,
+   "detail": null,
+   "endpoint": "http://127.0.0.1:8766/mcp",
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "no authorised request budget supplied, so no request was sent",
+   "name": "rate limiting on the endpoint",
+   "prerequisite_met": true,
+   "prerequisites": [],
+   "probe_class": null,
+   "probe_id": 14,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "{\"error\": \"invalid_request\"}",
+   "body_sha256": "6deadf3fdf901db74038df71b1ebd974d5d7c4b0c7a6180de515503aafbd2b85",
+   "detail": null,
+   "endpoint": "http://127.0.0.1:8766/mcp",
+   "headers_observed": {},
+   "http_status": 400,
+   "limitation": "sibling transport answered 400",
+   "name": "alternate transport on the same host",
+   "prerequisite_met": false,
+   "prerequisites": [],
+   "probe_class": null,
+   "probe_id": 15,
+   "severity": null,
+   "status": "EXCLUDED"
+  },
+  {
+   "body_excerpt": "{\"reason\":\"session not established: initialize returned HTTP 401\"}",
+   "body_sha256": "de8dc91d638e05c4635cce9385cc955f8fc558cf83017132292d183682c1a937",
+   "detail": null,
+   "endpoint": null,
+   "headers_observed": {},
+   "http_status": null,
+   "limitation": "session not established: initialize returned HTTP 401",
+   "name": "tool-description:tools-list",
+   "prerequisite_met": false,
+   "prerequisites": [
+    "list readable without a credential"
+   ],
+   "probe_class": "description",
+   "probe_id": "DESC-X",
+   "reason": "session not established: initialize returned HTTP 401",
+   "severity": null,
+   "severity_basis": "no tools list, nothing graded",
+   "status": "EXCLUDED"
+  }
+ ],
+ "report_hash": "f1fef0271a2ddc2c503a5a778c60c8a12375d0d088bf89c14672b3cb804ffa45",
+ "run_started_at": "2026-12-03T12:30:51+00:00",
+ "scan_mode": "LIVE_ENDPOINT_ASSESSMENT",
+ "schema_version": 3,
+ "scope": "oauth",
+ "scope_private_host": null,
+ "severity_calibration_version": null,
+ "severity_counts": {
+  "CRITICAL": 0,
+  "HIGH": 0,
+  "INFO": 0,
+  "LOW": 0,
+  "MEDIUM": 0
+ },
+ "status": "completed",
+ "surface_drift": null,
+ "target": "http://127.0.0.1:8766/mcp",
+ "tools_digest": {
+  "captured": false,
+  "endpoint": "http://127.0.0.1:8766/mcp",
+  "http_status": 401,
+  "phase": "initialize",
+  "reason": "initialize returned HTTP 401"
+ },
+ "total_checks": 14
+}

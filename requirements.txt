@@ -1,0 +1,2 @@
+mcp-authscan>=1.1.56
+pytest
