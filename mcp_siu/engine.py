@@ -11,7 +11,7 @@ import hashlib, json, subprocess, sys
 from datetime import datetime
 from urllib.parse import urlparse
 
-RULESET_VERSION = "0.2.2"
+RULESET_VERSION = "0.3.0"
 REFERRAL_THRESHOLD = 40
 COUNT_KEYS = ("PASS", "FAIL", "NOT_OBSERVED", "EXCLUDED", "NOT_IMPLEMENTED")
 EXCERPT_CAP = 2048  # mcp_authscan._common: body[:2048]
@@ -41,11 +41,12 @@ def _scored(d):  # probes counted in d["counts"]: every row except description r
 # ---------- indicators: fn(report, verify_result) -> reason or None
 def h01_verify(d, v):
     code, res = v
+    if code == 1 and (res.get("authenticity") or {}).get("verdict") == "UNKNOWN KEY" \
+            and (res.get("integrity") or {}).get("verdict") == "INTACT":
+        return None  # signer unknown, not proof of tampering: S06
     if code == 1:
         return "mcp_authscan.verify rejected integrity/authenticity: " + json.dumps(
             {k: res.get(k, {}).get("verdict") for k in ("integrity", "authenticity")}, sort_keys=True)
-    if code == 2:
-        return "mcp_authscan.verify: catalog/format stage failed (unknown or forged probe-set stamp)"
 
 
 def h02_target_splice(d, v):
@@ -55,8 +56,10 @@ def h02_target_splice(d, v):
     return f"probe endpoints off target host {host!r}: {off}" if off else None
 
 
-def h03_counts(d, v):  # counts is OUTSIDE report_hash
-    c, ps = d.get("counts") or {}, _scored(d)
+def h03_counts(d, v):  # counts is OUTSIDE report_hash (sig_version <=5)
+    if not isinstance(d.get("counts"), dict):
+        return None  # pre-counts schema: nothing claimed, nothing to contradict
+    c, ps = d["counts"], _scored(d)
     real = {k: sum(p.get("status") == k for p in ps) for k in COUNT_KEYS}
     bad = {k: (c.get(k), real[k]) for k in COUNT_KEYS if c.get(k) != real[k]}
     if c.get("in_scope") != len(ps):
@@ -105,6 +108,11 @@ def s04_evidence_reuse(d, v):
     return f"identical response body across different endpoints: {dup}" if dup else None
 
 
+def s06_unknown_signer(d, v):
+    if v[0] == 1 and (v[1].get("authenticity") or {}).get("verdict") == "UNKNOWN KEY":
+        return "signed by a key not in the trust anchor (pass --keys to check it)"
+
+
 def s05_unsigned(d, v):
     if v[1].get("authenticity", {}).get("verdict") == "NOT SIGNED":
         return "report is not signed (integrity only, no authenticity)"
@@ -119,6 +127,7 @@ INDICATORS = [
     ("S03_TIMELINE_ANOMALY", "SOFT", 25, s03_timeline),
     ("S04_EVIDENCE_REUSED", "SOFT", 15, s04_evidence_reuse),
     ("S05_UNSIGNED", "SOFT", 10, s05_unsigned),
+    ("S06_UNKNOWN_SIGNER", "SOFT", 40, s06_unknown_signer),
 ]
 
 
@@ -154,5 +163,11 @@ def investigate(path, keys=None):
             score += pts
             hard |= kind == "HARD"
     out["score"] = score
-    out["verdict"] = "COMPROMISED" if hard else "SUSPECT" if score >= REFERRAL_THRESHOLD else "CLEAN"
+    if hard:
+        out["verdict"] = "COMPROMISED"  # an SIU check proved forgery, whatever authscan could check
+    elif v[0] == 2:
+        out["verdict"] = "INDETERMINATE"  # authscan could not check this format/stamp: never CLEAN
+        out["reason"] = "mcp_authscan.verify could not check catalog/format (older schema or stamp not in installed catalog)"
+    else:
+        out["verdict"] = "SUSPECT" if score >= REFERRAL_THRESHOLD else "CLEAN"
     return out

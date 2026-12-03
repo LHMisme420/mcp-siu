@@ -30,9 +30,24 @@ def test_status_edit_breaks_hash(tmp_path):
     d = copy.deepcopy(REAL); probe(d, 6)["status"] = "PASS"
     r = run(d, tmp_path); assert r["verdict"] == "COMPROMISED" and "H01_AUTHSCAN_VERIFY_FAILED" in ids(r)
 
-def test_forged_stamp(tmp_path):
+def test_unknown_stamp_is_indeterminate_not_compromised(tmp_path):
+    # Corpus run 2026-12-03: 12 legit older/newer-stamp reports were false COMPROMISED.
+    # A forged stamp and an uncataloged real one are indistinguishable -> INDETERMINATE.
     d = reseal(dict(copy.deepcopy(REAL), probe_set_version="2099.01.01.1"))
-    r = run(d, tmp_path); assert r["verdict"] == "COMPROMISED" and "H01_AUTHSCAN_VERIFY_FAILED" in ids(r)
+    r = run(d, tmp_path); assert r["verdict"] == "INDETERMINATE" and "H01_AUTHSCAN_VERIFY_FAILED" not in ids(r), r
+
+def test_unknown_stamp_with_forged_counts_still_compromised(tmp_path):
+    d = reseal(dict(copy.deepcopy(REAL), probe_set_version="2099.01.01.1")); d["counts"]["FAIL"] = 5
+    r = run(d, tmp_path); assert r["verdict"] == "COMPROMISED" and "H03_COUNTS_FORGED" in ids(r)
+
+def test_pre_counts_schema_not_flagged(tmp_path):
+    d = copy.deepcopy(REAL); del d["counts"]
+    assert "H03_COUNTS_FORGED" not in ids(run(d, tmp_path))
+
+def test_unknown_signer_is_suspect_not_compromised(tmp_path):
+    p = tmp_path / "s.json"; p.write_text(json.dumps(SIGNED))  # no --keys: test key unknown to packaged anchor
+    r = investigate(str(p))
+    assert r["verdict"] == "SUSPECT" and ids(r) == ["S06_UNKNOWN_SIGNER"], r
 
 def test_counts_forged_passes_authscan_but_siu_catches(tmp_path):
     d = copy.deepcopy(REAL); d["counts"]["PASS"] = 6; d["counts"]["NOT_OBSERVED"] = 0
