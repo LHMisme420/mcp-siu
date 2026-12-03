@@ -14,7 +14,7 @@ import hashlib, json
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.4.0"
+RULESET_VERSION = "traffic-0.5.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -158,6 +158,14 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
         r.setdefault("headers", {})
         sessions[str(r.get("client", "session"))].append(r)
     ctx = {"allowed_origins": set(allowed_origins), "mcp_path": mcp_path}
+    recs = [r for s in sessions.values() for r in s]
+    missing = []
+    if recs and not any(r.get("body") for r in recs):
+        missing.append(("request_bodies", ["T01_PASSWORD_GRANT", "T02_BOGUS_GRANT_TYPE", "T03_CODE_WITHOUT_PKCE", "T07_UNAUTH_ENUMERATION"]))
+    if recs and not any("origin" in {k.lower() for k in r["headers"]} for r in recs):
+        missing.append(("origin_header", ["T05_FOREIGN_ORIGIN"]))
+    out["coverage"] = {"complete": not missing,
+                       "absent": {name: {"indicators_not_evaluable": ids} for name, ids in missing}}
     rank = {"CLEAN": 0, "PROBED": 1, "ATTACK_PATTERN_OBSERVED": 2}
     worst = "CLEAN"
     for sid in sorted(sessions):

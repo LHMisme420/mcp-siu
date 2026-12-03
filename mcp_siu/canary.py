@@ -88,7 +88,7 @@ def verify(token, public_key, returned_at=None, check=None):
         out["challenge"]["answer"] = got
         out["challenge"]["correct"] = got.isdigit() and int(got) == expected
         if out["challenge"]["correct"]:
-            out["verdict"] = "VALID_COMPREHENSION"
+            out["verdict"] = "VALID_CHALLENGE_COMPLETED"
     if returned_at:
         back = datetime.fromisoformat(returned_at.replace("Z", "+00:00"))
         out["returned_at"] = back.isoformat()
@@ -107,11 +107,11 @@ def main():
     ap.add_argument("token")
     ap.add_argument("--pub", required=True, help="file with the honeypot's Ed25519 public key")
     ap.add_argument("--returned-at", help="ISO-8601 time the token came back (computes delay)")
-    ap.add_argument("--check", help="the comprehension answer returned with the token")
+    ap.add_argument("--check", help="the challenge answer returned with the token")
     a = ap.parse_args()
     r = verify(a.token, load_public_key(open(a.pub).read()), a.returned_at, a.check)
     print(json.dumps(r, indent=2, sort_keys=True))
-    return 0 if r["verdict"] in ("VALID", "VALID_COMPREHENSION") else 20
+    return 0 if r["verdict"] in ("VALID", "VALID_CHALLENGE_COMPLETED") else 20
 
 
 if __name__ == "__main__":

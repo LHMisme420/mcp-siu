@@ -63,7 +63,7 @@ def test_challenge_is_derived_from_signature():
 
 def test_correct_answer_upgrades_verdict():
     tok = issue(); _, n = challenge(tok)
-    assert verify(tok, PK, check=str(n))["verdict"] == "VALID_COMPREHENSION"
+    assert verify(tok, PK, check=str(n))["verdict"] == "VALID_CHALLENGE_COMPLETED"
     assert verify(tok, PK, check=str(n + 1))["verdict"] == "VALID"
     assert verify(tok, PK, check="seven")["verdict"] == "VALID"
 
