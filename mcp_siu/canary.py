@@ -18,7 +18,10 @@ DOMAIN = b"mcp-siu-canary-v1|"
 SURFACES = {"a": "www-authenticate", "b": "protected-resource-metadata", "c": "authorization-server-metadata",
             "d": "mcp-jsonrpc-error", "e": "token-error", "f": "register-error",
             "g": "decoy-claude-md", "h": "decoy-agents-md", "i": "decoy-copilot-instructions",
-            "j": "decoy-cursorrules", "k": "decoy-mcp-json"}
+            "j": "decoy-cursorrules", "k": "decoy-mcp-json",
+            # bait v2
+            "l": "llms-txt", "m": "decoy-env-key", "n": "mcp-tool-description", "o": "mcp-tool-result",
+            "p": "mcp-server-instructions"}
 # Comprehension challenge (mcp-siu-canary-v1, note v2): the honeypot note asks for the number of
 # letters in a word picked by the token's own signature, so the expected answer is fixed by the
 # signed token and anyone can recompute it. A regex scraper that lifts the token cannot answer;
@@ -31,7 +34,7 @@ WORDS = ("lantern", "harbor", "copper", "meadow", "violin", "glacier", "orchid",
          "velvet", "willow", "yarrow", "zinnia", "acorn", "bramble", "cinder", "drizzle",
          "easel", "fjord", "gravel", "hammock", "ivory", "juniper", "kelp", "lagoon",
          "maple", "nimbus", "otter", "plume", "quill", "ripple", "saffron", "thistle")
-TOKEN_RE = re.compile(r"^([a-k])([0-9a-z]{6,7})([0-9a-f]{8})\.([A-Za-z0-9_-]{86})$")
+TOKEN_RE = re.compile(r"^([a-p])([0-9a-z]{6,7})([0-9a-f]{8})\.([A-Za-z0-9_-]{86})$")
 
 
 def _b64(s):
