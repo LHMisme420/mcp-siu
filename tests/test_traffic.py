@@ -2,6 +2,7 @@
 (--register-client), and a normal client session (discovery, PKCE token exchange,
 authenticated initialize/tools/list/tools/call)."""
 import json, os
+import pytest
 from mcp_siu.traffic import analyze
 
 D = os.path.join(os.path.dirname(__file__), "..", "fixtures", "traffic")
@@ -132,3 +133,28 @@ def test_ai_inference_scanner_recurs_with_identical_path_set():
     for a in both["actors"]:
         assert len(a["members"]) == 3 and a["verdict"] == "PROBED"
         assert "completion attempt" in [f for f in a["flags"] if f["id"] == "T12_AI_INFERENCE_PROBE"][0]["reason"]
+
+# ---- campaigns (traffic-0.7.0): the same request set returning later
+HARVEST2 = open(os.path.join(D, "wild_ai_config_harvest_2visits.jsonl"), "rb").read()
+
+def test_campaign_same_client_returns():
+    c = analyze(HARVEST2)["campaigns"]
+    assert len(c) == 1 and len(c[0]["waves"]) == 2 and c[0]["distinct_requests"] == 10
+    assert c[0]["client_ids_rotate"] is False and c[0]["intervals_s"] == [14286.0]  # 3h58m06s
+    assert "next_wave_estimate" not in c[0]  # 2 waves: no prediction
+
+def test_campaign_rotating_client_ids():
+    c = analyze(WILD_INFER_W1 + WILD_INFER)["campaigns"]
+    assert len(c) == 1 and c[0]["client_ids_rotate"] is True and c[0]["distinct_requests"] == 10
+    assert [w["unit"].startswith("A-") for w in c[0]["waves"]] == [True, True]
+    assert c[0]["intervals_s"][0] == pytest.approx(15442.228, abs=0.01)  # 4h17m22s (wave-2 fixture has 1 s timestamps)
+
+def test_campaign_prediction_needs_three_consistent_waves():
+    rs = [json.loads(l) for l in HARVEST2.decode().splitlines()]
+    third = [dict(r, ts=r["ts"].replace("T15:23", "T23:20").replace("T15:", "T23:")) for r in rs[:10]]
+    log = "\n".join(json.dumps(r) for r in rs + third).encode()
+    c = analyze(log)["campaigns"][0]
+    assert len(c["waves"]) == 3 and "next_wave_estimate" in c
+
+def test_one_off_and_clean_traffic_make_no_campaign():
+    assert analyze(WILD_INFER)["campaigns"] == [] and analyze(BENIGN)["campaigns"] == []

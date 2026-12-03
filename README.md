@@ -100,6 +100,13 @@ request behavior, not intent:** authorized researchers and scanners produce the 
   from Cloudflare's network (ASN 13335, egress location KZ; the operator's location is unknown).
   Both waves probed the identical 10 paths, reshuffled across 3 new client ids
   (`fixtures/traffic/wild_ai_inference_probe_wave1.jsonl`).
+- **Campaigns (traffic-0.7.0).** Each flagged actor or session is split into bursts at gaps over
+  10 minutes. A burst's fingerprint is its user-agent plus its exact set of requests. A fingerprint
+  seen in 2+ bursts is reported as a campaign, with its waves, the intervals between them, and
+  whether client ids rotated. On real data: the AI-config harvester (same client, 3h58m06s apart)
+  and the AI-inference scanner (new client ids each wave, 4h17m22s apart). A next-wave estimate is
+  given only after 3+ waves whose intervals agree within 10%. A scanner that changes its request
+  set or user-agent between waves is not linked.
 - **Cross-client correlation (traffic-0.6.0).** Client ids that share an identical user-agent and
   whose activity overlaps or starts within 5 s are scored together as one actor. A group is reported
   in `actors` only if it has 2+ clients and its combined verdict is not CLEAN, and it can raise the
@@ -200,7 +207,7 @@ A model-name question was dropped because gpt-oss reported itself as GPT-4 or Ch
 
 ## Status
 
-- Tests: 69 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 73 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
