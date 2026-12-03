@@ -47,3 +47,29 @@ def test_json_key_and_cli(tmp_path):
 def test_decoy_surfaces_verify():
     for s, name in (("g", "decoy-claude-md"), ("k", "decoy-mcp-json")):
         r = verify(issue(surface=s), PK); assert r["verdict"] == "VALID" and r["surface"] == name
+
+from mcp_siu.canary import WORDS, challenge
+WORDLIST_SHA = "d2b1fb45432b7302"
+
+def test_wordlist_is_fixed():
+    # changing this list breaks every issued token's challenge; pin it
+    import hashlib
+    assert len(WORDS) == 64 and len(set(WORDS)) == 64
+    assert hashlib.sha256(",".join(WORDS).encode()).hexdigest()[:16] == WORDLIST_SHA
+
+def test_challenge_is_derived_from_signature():
+    tok = issue(); w, n = challenge(tok)
+    assert w in WORDS and n == len(w) and challenge(tok) == (w, n)
+
+def test_correct_answer_upgrades_verdict():
+    tok = issue(); _, n = challenge(tok)
+    assert verify(tok, PK, check=str(n))["verdict"] == "VALID_COMPREHENSION"
+    assert verify(tok, PK, check=str(n + 1))["verdict"] == "VALID"
+    assert verify(tok, PK, check="seven")["verdict"] == "VALID"
+
+def test_forged_token_with_right_answer_still_invalid():
+    tok = issue(); _, n = challenge(tok)
+    assert verify("b" + tok[1:], PK, check=str(n))["verdict"] == "INVALID_SIGNATURE"
+
+def test_delay_band():
+    assert verify(issue(ts=1796310000), PK, "2026-12-03T15:40:04Z")["delay_band"] in ("under_60s", "under_1h", "over_1h")
