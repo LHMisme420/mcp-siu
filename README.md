@@ -44,4 +44,12 @@ fixture (`fixtures/oauth_fixture_server.py`).
 **Planned:** a false-positive check of S01 and S04 against a corpus of real
 scans, and an attack-traffic detector (track A).
 
+## Traffic detection (`mcp-siu-traffic`)
+
+    mcp-siu-traffic REQUESTS.jsonl [--allow-origin https://app.example] [--mcp-path /mcp]
+
+This reads an MCP server request log in JSON-lines form, one record per request: `{"method", "path", "headers", "body", "client"?}`. Records are grouped by `client`, and each session gets a verdict: `CLEAN` (0), `PROBED` (10), `ATTACK` (20) or `INDETERMINATE` (30). The rules look at behavior and ignore User-Agent, which anyone can spoof. There are 9 indicators (T01-T09): password grant, unknown grant types, a code exchange without PKCE, a sweep of management routes, a foreign Origin, an alternate-transport probe, unauthenticated tools/prompts/resources listing, an OPTIONS sweep, and repeated discovery.
+
+**Tested:** a real mcp-authscan 1.1.56 scan (37 requests) gives ATTACK with 9 of 9 indicators, and a normal client session gives CLEAN. **Planned:** traffic from other scanners and real attackers, and log adapters (nginx, Cloudflare).
+
 v0.1 (synthetic bundle format) is kept in `mcp_siu/legacy/`, with its tests skipped.
