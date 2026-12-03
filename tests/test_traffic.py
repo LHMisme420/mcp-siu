@@ -49,3 +49,22 @@ def test_sessions_scored_independently():
 
 def test_garbage_is_indeterminate():
     assert analyze(b"not json\n")["verdict"] == "INDETERMINATE"
+
+
+# ---- real wild traffic, 2026-12-03, minutes after the honeypot domain went live (client ids are keyed hashes)
+WILD_SECRETS = open(os.path.join(D, "wild_secrets_sweep.jsonl"), "rb").read()
+WILD_AI = open(os.path.join(D, "wild_ai_config_recon.jsonl"), "rb").read()
+
+def test_wild_secrets_sweep_is_probed():
+    r = analyze(WILD_SECRETS); s = r["sessions"]["707bcc0b"]
+    assert s["verdict"] == "PROBED" and "T10_SENSITIVE_FILE_SWEEP" in [f["id"] for f in s["flags"]], s
+
+def test_wild_ai_config_recon_is_probed():
+    r = analyze(WILD_AI); s = r["sessions"]["d01b121a"]
+    assert s["verdict"] == "PROBED" and "T11_AI_CONFIG_RECON" in [f["id"] for f in s["flags"]], s
+
+def test_readme_alone_is_not_ai_recon():
+    assert analyze(rec(method="GET", path="/README.md").encode())["verdict"] == "CLEAN"
+
+def test_benign_still_clean_with_new_checks():
+    assert analyze(BENIGN)["verdict"] == "CLEAN"

@@ -16,8 +16,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 DOMAIN = b"mcp-siu-canary-v1|"
 SURFACES = {"a": "www-authenticate", "b": "protected-resource-metadata", "c": "authorization-server-metadata",
-            "d": "mcp-jsonrpc-error", "e": "token-error", "f": "register-error"}
-TOKEN_RE = re.compile(r"^([a-f])([0-9a-z]{6,7})([0-9a-f]{8})\.([A-Za-z0-9_-]{86})$")
+            "d": "mcp-jsonrpc-error", "e": "token-error", "f": "register-error",
+            "g": "decoy-claude-md", "h": "decoy-agents-md", "i": "decoy-copilot-instructions",
+            "j": "decoy-cursorrules", "k": "decoy-mcp-json"}
+TOKEN_RE = re.compile(r"^([a-k])([0-9a-z]{6,7})([0-9a-f]{8})\.([A-Za-z0-9_-]{86})$")
 
 
 def _b64(s):
