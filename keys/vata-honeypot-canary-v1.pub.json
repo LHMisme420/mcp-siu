@@ -1,0 +1,8 @@
+{
+  "alg": "ed25519",
+  "public_key": "9H8lmWgwPwkyviCSO0Bv2q6y-1By3yCWFkGvBw6pkkI",
+  "format": "mcp-siu-canary-v1",
+  "issuer": "VATA MCP honeypot",
+  "published": "2026-12-03",
+  "verify": "mcp-siu-canary TOKEN --pub keys/vata-honeypot-canary-v1.pub.json"
+}
