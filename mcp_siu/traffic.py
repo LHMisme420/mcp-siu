@@ -14,7 +14,7 @@ import hashlib, json
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.3.0"
+RULESET_VERSION = "traffic-0.4.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -111,6 +111,23 @@ def t11_ai_config_recon(rs, ctx):
     return f"AI-agent config/instruction files requested: {hit}" if hit else None
 
 
+# AI inference / model-serving endpoints (Ollama, Open WebUI, OpenAI-compatible servers, Gradio, ComfyUI).
+# Observed in the wild 2026-12-03 21:10 UTC: one aiohttp tool, 3 client ids, 2 seconds
+# (fixtures/traffic/wild_ai_inference_probe.jsonl).
+AI_INFERENCE = ("/api/tags", "/ollama/api/tags", "/v1/models", "/api/models", "/api/chat/completions",
+                "/v1/chat/completions", "/v1/completions", "/api/generate", "/api/chat", "/gradio_api/info",
+                "/system_stats", "/api/ps", "/api/version", "/v1/embeddings")
+COMPLETION_POST = ("/api/chat/completions", "/v1/chat/completions", "/v1/completions", "/api/generate", "/api/chat")
+
+
+def t12_ai_inference_probe(rs, ctx):
+    hit = sorted({_path(r) for r in rs if _path(r) in AI_INFERENCE})
+    tried = [r for r in rs if r.get("method") == "POST" and _path(r) in COMPLETION_POST]
+    if len(hit) >= 2 or tried:
+        extra = f"; {len(tried)} completion attempt(s)" if tried else ""
+        return f"AI inference endpoints probed: {hit}{extra}"
+
+
 INDICATORS = [
     ("T01_PASSWORD_GRANT", "HARD", 100, t01_password_grant),
     ("T02_BOGUS_GRANT_TYPE", "SOFT", 30, t02_bogus_grant),
@@ -123,6 +140,7 @@ INDICATORS = [
     ("T09_REPEATED_DISCOVERY", "SOFT", 10, t09_rediscovery),
     ("T10_SENSITIVE_FILE_SWEEP", "SOFT", 40, t10_sensitive_sweep),
     ("T11_AI_CONFIG_RECON", "SOFT", 40, t11_ai_config_recon),
+    ("T12_AI_INFERENCE_PROBE", "SOFT", 40, t12_ai_inference_probe),
 ]
 
 

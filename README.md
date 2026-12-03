@@ -85,6 +85,7 @@ behavior and never at User-Agent, which anyone can set.
 | T09 | SOFT 10 | OAuth discovery fetched 4+ times |
 | T10 | SOFT 40 | sweep of 3+ secret or backup files (`.env`, `.ssh/*`, `*.sql`, `terraform.tfstate`…) |
 | T11 | SOFT 40 | AI-agent config or instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.mcp.json`…) |
+| T12 | SOFT 40 | AI inference endpoints (Ollama `/api/tags`, OpenAI-compatible `/v1/models`, Open WebUI, Gradio, ComfyUI): 2+ paths, or any POST to a completion path (LLMjacking liveness check) |
 
 HARD gives `ATTACK_PATTERN_OBSERVED`; 40+ points gives `PROBED`. **A verdict describes
 request behavior, not intent:** authorized researchers and scanners produce the same patterns.
@@ -92,6 +93,9 @@ request behavior, not intent:** authorized researchers and scanners produce the 
 **Evidence.**
 - A real mcp-authscan 1.1.56 scan gives `ATTACK_PATTERN_OBSERVED`, and a normal MCP client
   session gives `CLEAN`.
+- T12 was added from a real 2026-12-03 session: one aiohttp tool, 3 client ids, 2 seconds, ending in a
+  `gpt-3.5-turbo` "Say hi in 3 words." completion attempt. One client touched a single AI path and is not
+  flagged by per-client scoring; cross-client correlation is planned, not built.
 - T10 and T11 were added after the first wild traffic, a secrets sweep and an AI-config
   reconnaissance session that T01–T09 had scored `CLEAN`. Both sessions are now test
   fixtures (`fixtures/traffic/wild_*.jsonl`).
