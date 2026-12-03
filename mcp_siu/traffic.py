@@ -3,7 +3,8 @@
 Input: JSON lines, one request each: {"method", "path", "headers", "body", "client"?}.
 Requests are grouped by "client" (default: one session). Rules look at behavior,
 never at User-Agent (trivially spoofed). Verdict per session:
-  ATTACK  - any HARD indicator (credential or grant abuse)
+  ATTACK_PATTERN_OBSERVED - any HARD indicator (credential or grant abuse pattern; says nothing about intent:
+                            authorized researchers and scanners produce it too)
   PROBED  - SOFT score >= PROBE_THRESHOLD (reconnaissance / scanner pattern)
   CLEAN   - otherwise
 Same log bytes -> same verdict. Rules were derived from labeled mcp-authscan
@@ -13,7 +14,7 @@ import hashlib, json
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.1.0"
+RULESET_VERSION = "traffic-0.2.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -117,7 +118,7 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
         r.setdefault("headers", {})
         sessions[str(r.get("client", "session"))].append(r)
     ctx = {"allowed_origins": set(allowed_origins), "mcp_path": mcp_path}
-    rank = {"CLEAN": 0, "PROBED": 1, "ATTACK": 2}
+    rank = {"CLEAN": 0, "PROBED": 1, "ATTACK_PATTERN_OBSERVED": 2}
     worst = "CLEAN"
     for sid in sorted(sessions):
         flags, score, hard = [], 0, False
@@ -126,7 +127,7 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
             if why:
                 flags.append({"id": fid, "kind": kind, "points": pts, "reason": why})
                 score += pts; hard |= kind == "HARD"
-        v = "ATTACK" if hard else "PROBED" if score >= PROBE_THRESHOLD else "CLEAN"
+        v = "ATTACK_PATTERN_OBSERVED" if hard else "PROBED" if score >= PROBE_THRESHOLD else "CLEAN"
         out["sessions"][sid] = {"requests": len(sessions[sid]), "score": score, "verdict": v, "flags": flags}
         worst = max(worst, v, key=rank.get)
     out["verdict"] = worst if sessions else "INDETERMINATE"
@@ -142,7 +143,7 @@ def main():
     a = ap.parse_args()
     r = analyze(open(a.log, "rb").read(), a.allow_origin, a.mcp_path)
     print(json.dumps(r, indent=2, sort_keys=True))
-    return {"CLEAN": 0, "PROBED": 10, "ATTACK": 20, "INDETERMINATE": 30}[r["verdict"]]
+    return {"CLEAN": 0, "PROBED": 10, "ATTACK_PATTERN_OBSERVED": 20, "INDETERMINATE": 30}[r["verdict"]]
 
 
 if __name__ == "__main__":
