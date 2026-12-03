@@ -5,8 +5,8 @@ A Special Investigations Unit for MCP scan pipelines. It reads a native
 deterministic fraud verdict: `CLEAN` (0), `SUSPECT` (10), `COMPROMISED` (20) or
 `INDETERMINATE` (30).
 
-    pip install -r requirements.txt   # mcp-authscan>=1.1.56
-    python3 -m mcp_siu REPORT.json [--keys KEYS.json]
+    pip install git+https://github.com/LHMisme420/mcp-siu   # pulls mcp-authscan>=1.1.56
+    mcp-siu REPORT.json [--keys KEYS.json]
 
 ## Model
 
