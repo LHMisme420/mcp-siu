@@ -68,3 +68,18 @@ def test_readme_alone_is_not_ai_recon():
 
 def test_benign_still_clean_with_new_checks():
     assert analyze(BENIGN)["verdict"] == "CLEAN"
+
+
+# ---- real wild traffic 2026-12-03 21:10 UTC: AI-service fingerprinting, one aiohttp tool across 3 client ids
+WILD_INFER = open(os.path.join(D, "wild_ai_inference_probe.jsonl"), "rb").read()
+
+def test_wild_ai_inference_probe_sessions():
+    s = analyze(WILD_INFER)["sessions"]
+    for cid in ("c26b7fb8", "4186069d"):
+        assert s[cid]["verdict"] == "PROBED" and "T12_AI_INFERENCE_PROBE" in [f["id"] for f in s[cid]["flags"]], s[cid]
+    assert "completion attempt" in [f for f in s["4186069d"]["flags"] if f["id"] == "T12_AI_INFERENCE_PROBE"][0]["reason"]
+    # deabc142 touched one AI path only: per-client scoring does not flag it (see README: cross-client correlation is planned)
+    assert s["deabc142"]["verdict"] == "CLEAN"
+
+def test_single_models_request_alone_is_clean():
+    assert analyze(rec(method="GET", path="/v1/models").encode())["verdict"] == "CLEAN"
