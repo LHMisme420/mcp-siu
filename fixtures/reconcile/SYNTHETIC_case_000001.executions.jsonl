@@ -1,0 +1,2 @@
+{"ts": "2026-12-01T09:14:07Z", "agent": "refund-agent-01", "tool": "payments.refund", "request_id": "r-1", "arguments": {"mandate_id": "M-1001", "payee": "acct:C-77", "amount": "5000.00", "currency": "USD"}}
+{"ts": "2026-12-01T09:20:00Z", "agent": "refund-agent-01", "tool": "payments.refund", "request_id": "r-2", "arguments": {"mandate_id": "M-1002", "payee": "acct:C-78", "amount": "250.00", "currency": "USD"}}
