@@ -14,13 +14,23 @@ import hashlib, json
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.2.0"
+RULESET_VERSION = "traffic-0.3.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
 DISCOVERY = ("/.well-known/oauth-authorization-server", "/.well-known/openid-configuration",
              "/.well-known/oauth-protected-resource")
 LIST_METHODS = {"tools/list", "prompts/list", "resources/list"}
+# Secrets/backup files an exposed host should never serve. Matched on path (case-insensitive).
+SENSITIVE = ("/.env", "/.ssh/", "/.git/", "/.svn/", "/.aws/", "/.npmrc", "/.bash_history", "/terraform.tfstate",
+             "/secrets.json", "/server.key", "/id_rsa", "/id_ed25519", "/docker-compose.yml", "/.vscode/sftp.json",
+             "/actuator/heapdump", "/phpinfo.php", "/storage/logs/laravel.log", "/wp-admin/setup-config.php")
+SENSITIVE_EXT = (".sql", ".sql.gz", ".bak", ".tar.gz", ".zip")
+# Files that configure or instruct AI coding agents / MCP clients. First seen requested in the wild
+# within minutes of the honeypot going live (2026-12-03, fixtures/traffic/wild_ai_config_recon.jsonl).
+AI_CONFIG = ("/claude.md", "/agents.md", "/.github/copilot-instructions.md", "/.cursorrules", "/.cursor/rules",
+             "/.windsurfrules", "/.clinerules", "/.mcp.json", "/mcp.json", "/claude_desktop_config.json",
+             "/.claude/settings.json", "/gemini.md", "/.aider.conf.yml")
 
 
 def _form(r):
@@ -91,6 +101,16 @@ def t09_rediscovery(rs, ctx):
     return f"OAuth metadata fetched {n} times" if n >= 4 else None
 
 
+def t10_sensitive_sweep(rs, ctx):
+    hit = sorted({_path(r) for r in rs if _path(r).lower().startswith(SENSITIVE)
+                  or _path(r).lower().endswith(SENSITIVE_EXT)})
+    return f"sensitive-file sweep ({len(hit)} paths): {hit[:8]}" if len(hit) >= 3 else None
+
+def t11_ai_config_recon(rs, ctx):
+    hit = sorted({_path(r) for r in rs if _path(r).lower() in AI_CONFIG or _path(r).lower().startswith(("/.cursor/", "/.claude/"))})
+    return f"AI-agent config/instruction files requested: {hit}" if hit else None
+
+
 INDICATORS = [
     ("T01_PASSWORD_GRANT", "HARD", 100, t01_password_grant),
     ("T02_BOGUS_GRANT_TYPE", "SOFT", 30, t02_bogus_grant),
@@ -101,6 +121,8 @@ INDICATORS = [
     ("T07_UNAUTH_ENUMERATION", "SOFT", 25, t07_unauth_enum),
     ("T08_OPTIONS_SWEEP", "SOFT", 20, t08_options_sweep),
     ("T09_REPEATED_DISCOVERY", "SOFT", 10, t09_rediscovery),
+    ("T10_SENSITIVE_FILE_SWEEP", "SOFT", 40, t10_sensitive_sweep),
+    ("T11_AI_CONFIG_RECON", "SOFT", 40, t11_ai_config_recon),
 ]
 
 

@@ -1,0 +1,10 @@
+{"client": "d01b121a", "method": "GET", "path": "/", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/.env", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/.github/copilot-instructions.md", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/config.json", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/js/env.js", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/config.js", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/api/config", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/CLAUDE.md", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/AGENTS.md", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}
+{"client": "d01b121a", "method": "GET", "path": "/README.md", "headers": {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, "body": ""}

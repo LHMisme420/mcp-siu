@@ -43,3 +43,7 @@ def test_json_key_and_cli(tmp_path):
     bad = subprocess.run([sys.executable, "-m", "mcp_siu.canary", "b" + issue()[1:], "--pub", str(k)], capture_output=True, text=True)
     assert ok.returncode == 0 and json.loads(ok.stdout)["verdict"] == "VALID"
     assert bad.returncode == 20
+
+def test_decoy_surfaces_verify():
+    for s, name in (("g", "decoy-claude-md"), ("k", "decoy-mcp-json")):
+        r = verify(issue(surface=s), PK); assert r["verdict"] == "VALID" and r["surface"] == name
