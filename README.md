@@ -230,6 +230,28 @@ cites. Amounts are compared as exact decimals.
 Disposition per transaction: `RECONCILED`, `REVIEW` (SOFT only) or `REFER_TO_SIU` (any HARD).
 `intent` is always `UNDETERMINED`: a discrepancy is evidence for an investigator, not a fraud finding.
 
+### Authenticated mode (`--keys`)
+
+Unsigned records can be edited by whoever holds them. With `--keys`, the records must prove themselves:
+
+| ID | Kind | Finding |
+|---|---|---|
+| R12 | HARD | mandate signature missing, unknown key, wrong role, or does not verify (e.g. limit raised after signing) |
+| R14 | HARD | execution receipt signature missing or does not verify (e.g. amount edited after the fact) |
+| R15 | HARD | receipt hash chain broken: a receipt deleted, inserted or reordered (`seq`, `prev`) |
+| R16 | HARD | receipt does not bind the SHA-256 of the mandate presented (authority swapped) |
+| R17 | SOFT | one key signed both the authority and its execution (separation of duties) |
+
+- Mandates are signed by **approver** keys, receipts by **executor** keys (the payment gateway or
+  MCP server, not the agent). A key cannot sign for the other role. A verified approver signature
+  replaces the approval reference, so R11 does not fire.
+- Signatures are Ed25519 over canonical JSON with the `signature` field excluded (`reconcile.sign()`).
+- **Limit:** the chain shows nothing was removed *between* receipts. It cannot show receipts were cut
+  off at the end. The report gives `chain_head` and `chain_length`; compare them with a head that was
+  published or timestamped (for example with OpenTimestamps) when it was written.
+- The output's `authentication` block says `AUTHENTICATED` or `NOT_CHECKED`, so an unsigned run is never
+  mistaken for a verified one.
+
 **Tested on synthetic data only** (`fixtures/reconcile/SYNTHETIC_*`): $500 authorized, $5,000
 executed, no approval record -> `REFER_TO_SIU`, discrepancy `4500.00`. It has not been run on any
 real payment system. It checks the records it is given; it cannot tell whether those records are
@@ -237,7 +259,7 @@ complete or true. mcp-authscan tests whether the server's authorization controls
 
 ## Status
 
-- Tests: 79 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 88 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
