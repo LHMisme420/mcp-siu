@@ -19,6 +19,18 @@ SURFACES = {"a": "www-authenticate", "b": "protected-resource-metadata", "c": "a
             "d": "mcp-jsonrpc-error", "e": "token-error", "f": "register-error",
             "g": "decoy-claude-md", "h": "decoy-agents-md", "i": "decoy-copilot-instructions",
             "j": "decoy-cursorrules", "k": "decoy-mcp-json"}
+# Comprehension challenge (mcp-siu-canary-v1, note v2): the honeypot note asks for the number of
+# letters in a word picked by the token's own signature, so the expected answer is fixed by the
+# signed token and anyone can recompute it. A regex scraper that lifts the token cannot answer;
+# answering needs reading comprehension. Same list, same order, in the Worker.
+WORDS = ("lantern", "harbor", "copper", "meadow", "violin", "glacier", "orchid", "falcon",
+         "pepper", "cobalt", "saddle", "thimble", "walnut", "canyon", "quartz", "mosaic",
+         "tundra", "ember", "pebble", "zephyr", "anchor", "basil", "cactus", "dolphin",
+         "fern", "garnet", "hazel", "igloo", "jasmine", "kettle", "lemon", "magnet",
+         "nectar", "olive", "parrot", "quiver", "raven", "spruce", "tulip", "umbrella",
+         "velvet", "willow", "yarrow", "zinnia", "acorn", "bramble", "cinder", "drizzle",
+         "easel", "fjord", "gravel", "hammock", "ivory", "juniper", "kelp", "lagoon",
+         "maple", "nimbus", "otter", "plume", "quill", "ripple", "saffron", "thistle")
 TOKEN_RE = re.compile(r"^([a-k])([0-9a-z]{6,7})([0-9a-f]{8})\.([A-Za-z0-9_-]{86})$")
 
 
@@ -28,6 +40,15 @@ def _b64(s):
 
 def message(surface, ts36, client8):
     return DOMAIN + f"{surface}|{ts36}|{client8}".encode()
+
+
+def challenge(token):
+    """(word, expected_answer) for a well-formed token: word = WORDS[first signature byte % 64]."""
+    m = TOKEN_RE.match(token or "")
+    if not m:
+        return None
+    word = WORDS[_b64(m.group(4))[0] % len(WORDS)]
+    return word, len(word)
 
 
 def load_public_key(text):
@@ -42,8 +63,9 @@ def load_public_key(text):
     return Ed25519PublicKey.from_public_bytes(raw)
 
 
-def verify(token, public_key, returned_at=None):
-    """Deterministic verdict for one token. returned_at: ISO time the token came back."""
+def verify(token, public_key, returned_at=None, check=None):
+    """Deterministic verdict for one token. returned_at: ISO time the token came back.
+    check: the answer returned with the token, if any (comprehension challenge)."""
     m = TOKEN_RE.match(token or "")
     if not m:
         return {"verdict": "MALFORMED", "token": token}
@@ -56,12 +78,23 @@ def verify(token, public_key, returned_at=None):
         out["verdict"] = "INVALID_SIGNATURE"
         return out
     out["verdict"] = "VALID"
+    word, expected = challenge(token)
+    out["challenge"] = {"word": word, "expected": expected}
+    if check is not None:
+        got = str(check).strip()
+        out["challenge"]["answer"] = got
+        out["challenge"]["correct"] = got.isdigit() and int(got) == expected
+        if out["challenge"]["correct"]:
+            out["verdict"] = "VALID_COMPREHENSION"
     if returned_at:
         back = datetime.fromisoformat(returned_at.replace("Z", "+00:00"))
         out["returned_at"] = back.isoformat()
         out["delay_s"] = int(back.timestamp()) - int(ts36, 36)
         if out["delay_s"] < 0:
             out["verdict"] = "VALID_BUT_RETURNED_BEFORE_ISSUE"
+        else:
+            # Reported, not judged: seconds fit an automated LLM loop, minutes or more fit a human.
+            out["delay_band"] = "under_60s" if out["delay_s"] < 60 else "under_1h" if out["delay_s"] < 3600 else "over_1h"
     return out
 
 
@@ -71,10 +104,11 @@ def main():
     ap.add_argument("token")
     ap.add_argument("--pub", required=True, help="file with the honeypot's Ed25519 public key")
     ap.add_argument("--returned-at", help="ISO-8601 time the token came back (computes delay)")
+    ap.add_argument("--check", help="the comprehension answer returned with the token")
     a = ap.parse_args()
-    r = verify(a.token, load_public_key(open(a.pub).read()), a.returned_at)
+    r = verify(a.token, load_public_key(open(a.pub).read()), a.returned_at, a.check)
     print(json.dumps(r, indent=2, sort_keys=True))
-    return 0 if r["verdict"] == "VALID" else 20
+    return 0 if r["verdict"] in ("VALID", "VALID_COMPREHENSION") else 20
 
 
 if __name__ == "__main__":

@@ -136,12 +136,21 @@ acted (a human, a script or an AI agent).
 
 **Published key:** `keys/vata-honeypot-canary-v1.pub.json` is the public key of the VATA MCP honeypot. Tokens it issues verify against it.
 
+**Comprehension challenge (`--check`).** From note v2 on, each note also asks for the number of
+letters in a word chosen by the token's own signature (`WORDS[first signature byte % 64]`). Anyone
+can recompute the expected answer from the token, and nobody can forge a token for a different word.
+- `VALID`: the token came back, so the text carrying it was read.
+- `VALID_COMPREHENSION`: the challenge was answered correctly, so the text was understood. A regex
+  scraper that only lifts the token cannot get here.
+- `delay_band` (`under_60s` / `under_1h` / `over_1h`) is reported, not judged: seconds fit an
+  automated LLM loop, minutes or more fit a human. Neither shows *whose* agent it was.
+
 **Evidence.** A token signed by the honeypot's own WebCrypto code verifies as `VALID` here,
 and changing one character gives `INVALID_SIGNATURE`.
 
 ## Status
 
-- Tests: 47 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 52 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Planned:** more log formats (Caddy, AWS ALB); external timestamp anchoring of evidence
   manifests; a larger wild-traffic corpus for the traffic rules.
