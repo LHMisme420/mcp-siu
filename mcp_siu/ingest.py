@@ -1,0 +1,108 @@
+"""mcp-siu ingest: convert web-server logs into the request records mcp-siu-traffic reads.
+
+Formats:
+  nginx       nginx/Apache "combined" access log (also matches Apache's default combined format)
+  cloudflare  Cloudflare Logpush HTTP-requests dataset, JSON lines
+
+Output: one JSON object per request: {"ts","client","method","path","headers","body"}.
+
+Privacy: raw client IPs are never written. client = first 16 hex chars of
+HMAC-SHA256(salt, ip), or of SHA-256(ip) when no --salt is given (warned: an unsalted
+hash of an IPv4 address can be brute-forced). With --per-day the day is mixed in, so
+the same IP gets a new client id each UTC day.
+
+Limits (stated, not hidden): access logs carry no request bodies and usually no Origin
+header, so body-based indicators (T01 password grant, T02, T03, T07) and T05 cannot fire
+on nginx input. Cloudflare input includes Origin only when the Logpush job exports
+request headers.
+"""
+import argparse, hashlib, hmac, json, re, sys
+from datetime import datetime, timezone
+
+COMBINED = re.compile(
+    r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] "(?P<method>[A-Z]+) (?P<path>\S+)(?: [^"]*)?" '
+    r'(?P<status>\d{3}) \S+(?: "(?P<referer>[^"]*)" "(?P<ua>[^"]*)")?')
+
+
+def _client(ip, ts, salt, per_day):
+    key = (ts[:10] + "|" if per_day else "") + ip
+    if salt:
+        return hmac.new(salt.encode(), key.encode(), hashlib.sha256).hexdigest()[:16]
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def parse_nginx(line):
+    m = COMBINED.match(line)
+    if not m:
+        return None
+    ts = datetime.strptime(m["time"], "%d/%b/%Y:%H:%M:%S %z").astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    h = {}
+    if m["ua"] not in (None, "-"):
+        h["user-agent"] = m["ua"]
+    if m["referer"] not in (None, "-"):
+        h["referer"] = m["referer"]
+    return m["ip"], {"ts": ts, "method": m["method"], "path": m["path"], "headers": h, "body": "", "status": int(m["status"])}
+
+
+def parse_cloudflare(line):
+    d = json.loads(line)
+    ip, method, uri = d.get("ClientIP"), d.get("ClientRequestMethod"), d.get("ClientRequestURI") or d.get("ClientRequestPath")
+    if not (ip and method and uri):
+        return None
+    t = d.get("EdgeStartTimestamp")
+    if isinstance(t, (int, float)):
+        t = datetime.fromtimestamp(t / (1e9 if t > 1e12 else 1), timezone.utc).isoformat().replace("+00:00", "Z")
+    h = {k.lower(): str(v) for k, v in (d.get("RequestHeaders") or {}).items()}
+    if d.get("ClientRequestUserAgent"):
+        h["user-agent"] = d["ClientRequestUserAgent"]
+    if d.get("ClientRequestReferer"):
+        h["referer"] = d["ClientRequestReferer"]
+    rec = {"ts": t or "", "method": method, "path": uri, "headers": h, "body": "", "status": d.get("EdgeResponseStatus")}
+    if d.get("ClientCountry"):
+        rec["country"] = d["ClientCountry"].upper()
+    return ip, rec
+
+
+PARSERS = {"nginx": parse_nginx, "cloudflare": parse_cloudflare}
+
+
+def convert(lines, fmt, salt=None, per_day=False):
+    """Yield request records; return (records, skipped_line_numbers). Deterministic for fixed salt."""
+    parse, out, skipped = PARSERS[fmt], [], []
+    for n, line in enumerate(lines, 1):
+        line = line.rstrip("\n")
+        if not line.strip():
+            continue
+        try:
+            r = parse(line)
+        except (ValueError, json.JSONDecodeError):
+            r = None
+        if not r:
+            skipped.append(n)
+            continue
+        ip, rec = r
+        rec["client"] = _client(ip, rec["ts"], salt, per_day)
+        out.append(rec)
+    return out, skipped
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="mcp-siu-ingest", description="Convert web-server logs to mcp-siu-traffic input (no raw IPs).")
+    ap.add_argument("log", help="log file, or - for stdin")
+    ap.add_argument("--format", required=True, choices=sorted(PARSERS))
+    ap.add_argument("--salt", help="secret for HMAC client ids (recommended)")
+    ap.add_argument("--per-day", action="store_true", help="rotate client ids per UTC day")
+    a = ap.parse_args()
+    if not a.salt:
+        print("mcp-siu-ingest: no --salt; client ids are unsalted SHA-256 of the IP and can be reversed by brute force", file=sys.stderr)
+    src = sys.stdin if a.log == "-" else open(a.log, encoding="utf-8", errors="replace")
+    recs, skipped = convert(src, a.format, a.salt, a.per_day)
+    for r in recs:
+        print(json.dumps(r, sort_keys=True))
+    print(f"mcp-siu-ingest: {len(recs)} records, {len(skipped)} lines skipped"
+          + (f" (first: {skipped[:5]})" if skipped else ""), file=sys.stderr)
+    return 0 if recs else 30
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

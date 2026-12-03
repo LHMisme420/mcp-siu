@@ -8,6 +8,7 @@ three questions:
 | `mcp-siu` | Was this mcp-authscan report tampered with? | `CLEAN` 0 · `SUSPECT` 10 · `COMPROMISED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-traffic` | What did each client do to this MCP server? | `CLEAN` 0 · `PROBED` 10 · `ATTACK_PATTERN_OBSERVED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
+| `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
 with points and a referral threshold. No machine learning, no probabilities. The same input
@@ -94,6 +95,22 @@ request behavior, not intent:** authorized researchers and scanners produce the 
   reconnaissance session that T01–T09 had scored `CLEAN`. Both sessions are now test
   fixtures (`fixtures/traffic/wild_*.jsonl`).
 
+### Your own server's logs: `mcp-siu-ingest`
+
+```bash
+mcp-siu-ingest access.log --format nginx --salt "$SECRET" --per-day > requests.jsonl && mcp-siu-traffic requests.jsonl
+mcp-siu-ingest http_requests.jsonl --format cloudflare --salt "$SECRET" > requests.jsonl   # Cloudflare Logpush
+```
+
+- **Formats:** `nginx` (nginx/Apache combined access log) and `cloudflare` (Logpush HTTP-requests JSON).
+- **Privacy:** raw IPs are never written. `client` = HMAC-SHA256(salt, ip), or plain SHA-256 with a
+  warning when no `--salt` is given. `--per-day` rotates ids each UTC day.
+- **Limits:** access logs have no request bodies and usually no `Origin`, so the body-based
+  indicators (T01, T02, T03, T07) and T05 cannot fire on nginx input. Cloudflare input includes
+  `Origin` only if the Logpush job exports request headers.
+- **Evidence:** the two real wild sessions, rendered as nginx and Cloudflare logs, score
+  T10 and T11 end to end. Malformed lines are skipped and counted, not guessed.
+
 ## 3. Canary verification: `mcp-siu-canary`
 
 ```bash
@@ -124,9 +141,9 @@ and changing one character gives `INVALID_SIGNATURE`.
 
 ## Status
 
-- Tests: 41 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 47 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
-- **Planned:** log adapters (nginx, Cloudflare); external timestamp anchoring of evidence
+- **Planned:** more log formats (Caddy, AWS ALB); external timestamp anchoring of evidence
   manifests; a larger wild-traffic corpus for the traffic rules.
 
 ## Disclosure
