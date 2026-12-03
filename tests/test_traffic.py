@@ -78,8 +78,45 @@ def test_wild_ai_inference_probe_sessions():
     for cid in ("c26b7fb8", "4186069d"):
         assert s[cid]["verdict"] == "PROBED" and "T12_AI_INFERENCE_PROBE" in [f["id"] for f in s[cid]["flags"]], s[cid]
     assert "completion attempt" in [f for f in s["4186069d"]["flags"] if f["id"] == "T12_AI_INFERENCE_PROBE"][0]["reason"]
-    # deabc142 touched one AI path only: per-client scoring does not flag it (see README: cross-client correlation is planned)
+    # deabc142 touched one AI path only: per-client scoring does not flag it; correlation links it
     assert s["deabc142"]["verdict"] == "CLEAN"
 
 def test_single_models_request_alone_is_clean():
     assert analyze(rec(method="GET", path="/v1/models").encode())["verdict"] == "CLEAN"
+
+
+# ---- cross-client correlation (traffic-0.6.0)
+def test_correlation_links_kz_cluster_into_one_actor():
+    r = analyze(WILD_INFER)
+    assert len(r["actors"]) == 1
+    a = r["actors"][0]
+    assert a["members"] == ["4186069d", "c26b7fb8", "deabc142"] and a["verdict"] == "PROBED"
+    assert "T12_AI_INFERENCE_PROBE" in [f["id"] for f in a["flags"]]
+    assert r["sessions"]["deabc142"]["actor"] == a["actor"]  # the client per-client scoring missed
+    assert r["sessions"]["deabc142"]["verdict"] == "CLEAN"   # its own verdict is not rewritten
+    assert analyze(WILD_INFER) == r                          # deterministic
+
+def _req(client, ts, path, ua="Mozilla/5.0 Chrome/154"):
+    return json.dumps({"ts": ts, "client": client, "method": "GET", "path": path, "headers": {"user-agent": ua}})
+
+def test_correlation_split_scan_across_clients():
+    # each client alone touches one AI path (CLEAN); together they are an AI inference probe
+    log = "\n".join([_req("aa", "2026-12-03T10:00:00Z", "/api/tags", "scan/1"),
+                     _req("bb", "2026-12-03T10:00:02Z", "/v1/models", "scan/1")]).encode()
+    r = analyze(log)
+    assert r["sessions"]["aa"]["verdict"] == r["sessions"]["bb"]["verdict"] == "CLEAN"
+    assert r["actors"][0]["members"] == ["aa", "bb"] and r["verdict"] == "PROBED"
+
+def test_no_correlation_outside_window_or_different_ua():
+    far = "\n".join([_req("aa", "2026-12-03T10:00:00Z", "/api/tags", "scan/1"),
+                     _req("bb", "2026-12-03T10:01:00Z", "/v1/models", "scan/1")]).encode()
+    diff = "\n".join([_req("aa", "2026-12-03T10:00:00Z", "/api/tags", "scan/1"),
+                      _req("bb", "2026-12-03T10:00:01Z", "/v1/models", "scan/2")]).encode()
+    for log in (far, diff):
+        r = analyze(log)
+        assert r["actors"] == [] and r["verdict"] == "CLEAN"
+
+def test_two_benign_browsers_same_ua_not_reported():
+    log = "\n".join([_req("aa", "2026-12-03T10:00:00Z", "/"), _req("bb", "2026-12-03T10:00:01Z", "/"),
+                     _req("bb", "2026-12-03T10:00:01Z", "/favicon.ico")]).encode()
+    assert analyze(log)["actors"] == []

@@ -11,10 +11,11 @@ Same log bytes -> same verdict. Rules were derived from labeled mcp-authscan
 1.1.56 traffic; coverage of other scanners/attackers is PLANNED, not proven.
 """
 import hashlib, json
+from datetime import datetime
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.5.0"
+RULESET_VERSION = "traffic-0.6.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -144,8 +145,68 @@ INDICATORS = [
 ]
 
 
+CORRELATION_WINDOW_S = 5
+
+
+def _ts(r):
+    try:
+        return datetime.fromisoformat(str(r.get("ts", "")).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _ua(r):
+    return next((v for k, v in r["headers"].items() if k.lower() == "user-agent"), "")
+
+
+def correlate(sessions, ctx, window=CORRELATION_WINDOW_S):
+    """Group client ids that look like one actor: identical user-agent and activity windows that
+    overlap or start within `window` seconds of each other. Each group's combined requests are
+    scored with the same indicators. Only groups of 2+ clients whose combined verdict is not CLEAN
+    are reported. This links client ids; it does not identify who is behind them."""
+    spans = {}
+    for sid, rs in sessions.items():
+        ts = [t for t in map(_ts, rs) if t is not None]
+        uas = {_ua(r) for r in rs}
+        if ts and len(uas) == 1 and "" not in uas:
+            spans[sid] = (uas.pop(), min(ts), max(ts))
+    by_ua = defaultdict(list)
+    for sid, (ua, a, b) in spans.items():
+        by_ua[ua].append((a, b, sid))
+    groups = []
+    for ua, items in sorted(by_ua.items()):
+        items.sort()
+        cur, end = [items[0][2]], items[0][1]
+        for a, b, sid in items[1:]:
+            if a <= end + window:
+                cur.append(sid); end = max(end, b)
+            else:
+                groups.append((ua, cur)); cur, end = [sid], b
+        groups.append((ua, cur))
+    actors = []
+    for ua, members in groups:
+        if len(members) < 2:
+            continue
+        rs = sorted((r for m in members for r in sessions[m]), key=lambda r: _ts(r) or 0)
+        flags, score, hard = [], 0, False
+        for fid, kind, pts, fn in INDICATORS:
+            why = fn(rs, ctx)
+            if why:
+                flags.append({"id": fid, "kind": kind, "points": pts, "reason": why}); score += pts; hard |= kind == "HARD"
+        v = "ATTACK_PATTERN_OBSERVED" if hard else "PROBED" if score >= PROBE_THRESHOLD else "CLEAN"
+        if v == "CLEAN":
+            continue
+        members = sorted(members)
+        actors.append({"actor": "A-" + hashlib.sha256("|".join(members).encode()).hexdigest()[:8],
+                       "members": members, "user_agent": ua, "requests": len(rs),
+                       "first": min(spans[m][1] for m in members), "last": max(spans[m][2] for m in members),
+                       "score": score, "verdict": v, "flags": flags,
+                       "basis": f"identical user-agent, activity within {window}s"})
+    return actors
+
+
 def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
-    out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}}
+    out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}, "actors": []}
     sessions = defaultdict(list)
     for n, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
         if not line.strip():
@@ -178,6 +239,12 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
         v = "ATTACK_PATTERN_OBSERVED" if hard else "PROBED" if score >= PROBE_THRESHOLD else "CLEAN"
         out["sessions"][sid] = {"requests": len(sessions[sid]), "score": score, "verdict": v, "flags": flags}
         worst = max(worst, v, key=rank.get)
+    actors = correlate(sessions, ctx)
+    for act in actors:
+        for m in act["members"]:
+            out["sessions"][m]["actor"] = act["actor"]
+        worst = max(worst, act["verdict"], key=rank.get)
+    out["actors"] = actors
     out["verdict"] = worst if sessions else "INDETERMINATE"
     return out
 
