@@ -9,6 +9,7 @@ three questions:
 | `mcp-siu-traffic` | What did each client do to this MCP server? | `CLEAN` 0 · `PROBED` 10 · `ATTACK_PATTERN_OBSERVED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
+| `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -205,9 +206,38 @@ adversary can falsify. They were chosen by `lab/probe_select.py` because, across
 3 families, each model answered them consistently and the families answered them differently.
 A model-name question was dropped because gpt-oss reported itself as GPT-4 or ChatGPT.
 
+## Reconcile: agent authority vs executed transactions (`mcp-siu-reconcile`)
+
+An AI agent paying refunds or claims acts under delegated authority: who it may pay, how much,
+with which tool, until when, and on whose approval. `mcp-siu-reconcile` takes the mandates (JSON
+lines) and the executed MCP `tools/call` records and checks each execution against the mandate it
+cites. Amounts are compared as exact decimals.
+
+| ID | Kind | Finding |
+|---|---|---|
+| R01 | HARD | cites no mandate, or one that does not exist |
+| R02 | HARD | executed by an agent the authority was not delegated to |
+| R03 | HARD | tool outside the mandate's scope |
+| R04 | HARD | payee differs from the authorized payee |
+| R05 | HARD | currency differs |
+| R06 | HARD | amount unreadable |
+| R07 | HARD | amount exceeds authority (the discrepancy is reported) |
+| R08 | HARD | executed outside the authority's validity window |
+| R09 | HARD | mandate used more times than allowed |
+| R10 | HARD | payments each under the limit, over it together |
+| R11 | SOFT | mandate has no approval reference |
+
+Disposition per transaction: `RECONCILED`, `REVIEW` (SOFT only) or `REFER_TO_SIU` (any HARD).
+`intent` is always `UNDETERMINED`: a discrepancy is evidence for an investigator, not a fraud finding.
+
+**Tested on synthetic data only** (`fixtures/reconcile/SYNTHETIC_*`): $500 authorized, $5,000
+executed, no approval record -> `REFER_TO_SIU`, discrepancy `4500.00`. It has not been run on any
+real payment system. It checks the records it is given; it cannot tell whether those records are
+complete or true. mcp-authscan tests whether the server's authorization controls work at all.
+
 ## Status
 
-- Tests: 73 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 79 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
