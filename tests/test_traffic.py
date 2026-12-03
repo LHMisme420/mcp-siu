@@ -120,3 +120,15 @@ def test_two_benign_browsers_same_ua_not_reported():
     log = "\n".join([_req("aa", "2026-12-03T10:00:00Z", "/"), _req("bb", "2026-12-03T10:00:01Z", "/"),
                      _req("bb", "2026-12-03T10:00:01Z", "/favicon.ico")]).encode()
     assert analyze(log)["actors"] == []
+
+# ---- same scanner, earlier wave (16:52:58 UTC, 4h17m before WILD_INFER), same egress network
+WILD_INFER_W1 = open(os.path.join(D, "wild_ai_inference_probe_wave1.jsonl"), "rb").read()
+
+def test_ai_inference_scanner_recurs_with_identical_path_set():
+    paths = lambda raw: sorted(json.loads(l)["path"] for l in raw.decode().splitlines() if l.strip())
+    assert paths(WILD_INFER_W1) == paths(WILD_INFER)  # same 10 paths, reshuffled across client ids
+    both = analyze(WILD_INFER_W1 + WILD_INFER)
+    assert len(both["actors"]) == 2  # 4h apart: two waves, not one actor
+    for a in both["actors"]:
+        assert len(a["members"]) == 3 and a["verdict"] == "PROBED"
+        assert "completion attempt" in [f for f in a["flags"] if f["id"] == "T12_AI_INFERENCE_PROBE"][0]["reason"]

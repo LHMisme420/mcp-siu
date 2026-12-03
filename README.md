@@ -96,6 +96,10 @@ request behavior, not intent:** authorized researchers and scanners produce the 
 - T12 was added from a real 2026-12-03 session: one aiohttp tool, 3 client ids, 2 seconds, ending in a
   `gpt-3.5-turbo` "Say hi in 3 words." completion attempt. One client touched a single AI path and is not
   flagged by per-client scoring alone; cross-client correlation (below) links it.
+- The same scanner ran twice on 2026-12-03 (16:52:58 and 21:10:21 UTC, 4h17m apart), both times
+  from Cloudflare's network (ASN 13335, egress location KZ; the operator's location is unknown).
+  Both waves probed the identical 10 paths, reshuffled across 3 new client ids
+  (`fixtures/traffic/wild_ai_inference_probe_wave1.jsonl`).
 - **Cross-client correlation (traffic-0.6.0).** Client ids that share an identical user-agent and
   whose activity overlaps or starts within 5 s are scored together as one actor. A group is reported
   in `actors` only if it has 2+ clients and its combined verdict is not CLEAN, and it can raise the
@@ -196,7 +200,7 @@ A model-name question was dropped because gpt-oss reported itself as GPT-4 or Ch
 
 ## Status
 
-- Tests: 68 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 69 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked

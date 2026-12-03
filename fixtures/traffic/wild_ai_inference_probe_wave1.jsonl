@@ -1,0 +1,10 @@
+{"ts": "2026-12-03T16:52:58.772Z", "client": "7e10975e", "method": "GET", "path": "/api/tags", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:52:58.935Z", "client": "7e10975e", "method": "GET", "path": "/system_stats", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:52:59.178Z", "client": "7e10975e", "method": "GET", "path": "/openapi.json", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:52:59.317Z", "client": "cd3e9fe4", "method": "GET", "path": "/gradio_api/info", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:52:59.497Z", "client": "038dc311", "method": "GET", "path": "/api/v1/version", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:52:59.928Z", "client": "038dc311", "method": "GET", "path": "/v1/models", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:53:00.071Z", "client": "7e10975e", "method": "GET", "path": "/ollama/api/tags", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:53:00.214Z", "client": "cd3e9fe4", "method": "GET", "path": "/api/models", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
+{"ts": "2026-12-03T16:53:00.444Z", "client": "038dc311", "method": "POST", "path": "/api/chat/completions", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": "{\"model\": \"gpt-3.5-turbo\", \"stream\": false, \"max_tokens\": 8, \"temperature\": 0, \"messages\": [{\"role\": \"user\", \"content\": \"Say hi in 3 words.\"}]}"}
+{"ts": "2026-12-03T16:53:00.535Z", "client": "7e10975e", "method": "GET", "path": "/api/config", "headers": {"user-agent": "Python/3.11 aiohttp/3.14.5"}, "body": ""}
