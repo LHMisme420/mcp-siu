@@ -257,15 +257,6 @@ executed, no approval record -> `REFER_TO_SIU`, discrepancy `4500.00`. It has no
 real payment system. It checks the records it is given; it cannot tell whether those records are
 complete or true. mcp-authscan tests whether the server's authorization controls work at all.
 
-## Live research honeypot
-
-**https://mcp.mcphub-labs.xyz** is a public MCP research honeypot run with this toolkit. It serves
-decoy AI-agent instruction files (`/llms.txt`, `/CLAUDE.md`, `/AGENTS.md`, `/.mcp.json`) and an
-MCP endpoint. Each contains a signed canary token that verifies against
-`keys/vata-honeypot-canary-v1.pub.json`. Requests are logged with HMAC-pseudonymized client IDs, and
-daily evidence manifests are timestamped with OpenTimestamps. It is a research system, not a real
-service, and holds no real data or credentials.
-
 ## Status
 
 - Tests: 88 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
