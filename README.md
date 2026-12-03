@@ -1,61 +1,135 @@
 # mcp-siu
 
-A Special Investigations Unit for MCP scan pipelines. It reads a native
-[mcp-authscan](https://pypi.org/project/mcp-authscan/) report and returns a
-deterministic fraud verdict: `CLEAN` (0), `SUSPECT` (10), `COMPROMISED` (20) or
-`INDETERMINATE` (30).
+**A Special Investigations Unit for MCP security evidence.** Deterministic verdicts on
+three questions:
 
-    pip install git+https://github.com/LHMisme420/mcp-siu   # pulls mcp-authscan>=1.1.56
-    mcp-siu REPORT.json [--keys KEYS.json]
+| Tool | Question | Verdicts (exit code) |
+|---|---|---|
+| `mcp-siu` | Was this mcp-authscan report tampered with? | `CLEAN` 0 · `SUSPECT` 10 · `COMPROMISED` 20 · `INDETERMINATE` 30 |
+| `mcp-siu-traffic` | What did each client do to this MCP server? | `CLEAN` 0 · `PROBED` 10 · `ATTACK_PATTERN_OBSERVED` 20 · `INDETERMINATE` 30 |
+| `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 
-## Model
+Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
+with points and a referral threshold. No machine learning, no probabilities. The same input
+gives the same verdict.
 
-Insurance-SIU style: every indicator is a fixed rule that either fires or does not.
+```bash
+pip install git+https://github.com/LHMisme420/mcp-siu   # requires Python 3.11+, pulls mcp-authscan>=1.1.56
+```
 
-- **HARD** flags (integrity breaks) force `COMPROMISED`.
-- **SOFT** flags add points. 40 or more points gives `SUSPECT`.
-- Anything that cannot be evaluated gives `INDETERMINATE`, never `CLEAN`.
+## 1. Report integrity: `mcp-siu`
 
-Integrity, authenticity and catalog checks are delegated to
-`mcp_authscan.verify` and are not reimplemented. mcp-siu adds checks on fields
-that `report_hash` does not cover.
+```bash
+mcp-siu REPORT.json [--keys KEYS.json]
+```
+
+Reads a native [mcp-authscan](https://pypi.org/project/mcp-authscan/) report. Hash, signature
+and catalog checks are delegated to `mcp_authscan.verify`, not reimplemented. mcp-siu adds
+checks on what a valid hash or signature does not prove.
+
+- **HARD** flags force `COMPROMISED`.
+- **SOFT** flags add points: 40 or more gives `SUSPECT`.
+- A report the installed verifier cannot check (older schema, uncatalogued stamp) gives
+  `INDETERMINATE`, never `CLEAN`, unless an mcp-siu HARD check already proves forgery.
 
 | ID | Kind | Pts | Catches |
 |---|---|---|---|
-| H01_AUTHSCAN_VERIFY_FAILED | HARD | 100 | hash or signature broken (an unknown signer is S06; an uncheckable format/stamp gives INDETERMINATE) |
-| H02_TARGET_SPLICE | HARD | 100 | probe endpoint on a host other than `target` |
-| H03_COUNTS_FORGED | HARD | 100 | `counts` / `findings_count` disagree with the probe records (`counts` is outside report_hash) |
+| H01_AUTHSCAN_VERIFY_FAILED | HARD | 100 | hash or signature broken |
+| H02_TARGET_SPLICE | HARD | 100 | probe evidence from a host other than `target` |
+| H03_COUNTS_FORGED | HARD | 100 | `counts` / `findings_count` disagree with the probe records |
 | S01_BODY_DIGEST_MISMATCH | SOFT | 40 | an untruncated `body_excerpt` does not hash to `body_sha256` |
-| S02_NO_CHAIN_OF_CUSTODY | SOFT | 30 | authorization fields missing (outside report_hash) |
+| S02_NO_CHAIN_OF_CUSTODY | SOFT | 30 | authorization fields missing |
 | S03_TIMELINE_ANOMALY | SOFT | 25 | authorization dated after the scan ran |
 | S04_EVIDENCE_REUSED | SOFT | 15 | identical response body across different endpoint paths |
-| S05_UNSIGNED | SOFT | 10 | report has integrity but no authenticity |
-| S06_UNKNOWN_SIGNER | SOFT | 40 | signed by a key not in the trust anchor (pass `--keys`) |
+| S05_UNSIGNED | SOFT | 10 | integrity but no authenticity |
+| S06_UNKNOWN_SIGNER | SOFT | 40 | signed by a key outside the trust anchor (pass `--keys`) |
 
-**Determinism:** the same report bytes and the same mcp-authscan version give
-the same output. The engine reads no wall clock.
+**Evidence.**
+- Tests mutate real mcp-authscan reports: unsigned (1.1.55), Ed25519-signed sig_version 4
+  (1.1.55) and sig_version 6 (1.1.56).
+- Calibrated on 114 real reports from the maintainer's own scans: 76 CLEAN, 4 SUSPECT,
+  9 INDETERMINATE, 25 COMPROMISED. Every COMPROMISED has a verifier failure or a forged
+  count behind it.
+- One report that mcp-authscan's verifier accepts as `SIGNED BY` is caught here
+  (`H03_COUNTS_FORGED`, a sig_version 2 report with edited counts).
 
-**Tested:** 14 tests mutate real mcp-authscan 1.1.55 reports (probe set 2026.11.30.2), one unsigned and one Ed25519-signed (test key; public anchor in `fixtures/test-keys.json`),
-mcp-authscan 1.1.55 report (probe set 2026.11.30.2) from a loopback OAuth
-fixture (`fixtures/oauth_fixture_server.py`).
+**Found while building this tool:** GHSA-9f65-2m99-v4hq. In mcp-authscan before 1.1.56, `counts`,
+`authorization`, `run_started_at`, the exit fields, `fail_on` and `scope` sat outside the
+signature. Fixed in 1.1.56 (sig_version 6).
 
-**Known gap (xfail), sig_version <=5 reports only:** `authorization` sits outside both report_hash and the signature, so a plausible swap cannot be detected. mcp-authscan 1.1.56 (sig_version 6) signs the scan record; tampering with a v6 report fails H01.
+**Known gap.** In sig_version ≤5 reports, `authorization` is outside both hash and
+signature, so a plausible swap is undetectable (strict `xfail` test). sig_version 6 closes it.
 
-**Planned:** a false-positive check of S01 and S04 against a corpus of real
-scans, and an attack-traffic detector (track A).
+## 2. Traffic detection: `mcp-siu-traffic`
 
-## Canary verification (`mcp-siu-canary`)
+```bash
+mcp-siu-traffic REQUESTS.jsonl [--allow-origin https://app.example] [--mcp-path /mcp]
+```
 
-    mcp-siu-canary TOKEN --pub canary-pub.json [--returned-at 2026-12-03T15:40:04Z]
+Input is one JSON object per request: `{"method", "path", "headers", "body", "client"?}`.
+Requests are grouped by `client`, and each client gets its own verdict. Rules look at
+behavior and never at User-Agent, which anyone can set.
 
-This checks a public-key-signed MCP canary token without trusting the honeypot operator. A valid token proves that the honeypot holding the matching key issued it, in that MCP response field (`surface`), to that client fingerprint, at that time. With `--returned-at` it also gives the delay before the token came back. Verdicts: `VALID` (0), `INVALID_SIGNATURE`, `MALFORMED`, `VALID_BUT_RETURNED_BEFORE_ISSUE` (20). Token format: `<surface><issued unix seconds in base36><client8>.<base64url Ed25519 signature>` over `mcp-siu-canary-v1|surface|ts36|client8`. **Tested:** a token signed by the honeypot's own JavaScript signing code verifies as VALID here, and changing one character gives INVALID_SIGNATURE.
+| ID | Kind | Fires on |
+|---|---|---|
+| T01 | HARD | password grant attempt |
+| T02 | SOFT 30 | unknown `grant_type` values |
+| T03 | SOFT 20 | `authorization_code` exchange without `code_verifier` |
+| T04 | SOFT 30 | sweep of 3+ management routes (`/admin`, `/debug`, `/config`…) |
+| T05 | SOFT 25 | `Origin` outside `--allow-origin` |
+| T06 | SOFT 15 | alternate-transport probe (`/sse`, `/messages`) |
+| T07 | SOFT 25 | unauthenticated `tools/list`, `prompts/list` or `resources/list` |
+| T08 | SOFT 20 | `OPTIONS` across 3+ paths |
+| T09 | SOFT 10 | OAuth discovery fetched 4+ times |
+| T10 | SOFT 40 | sweep of 3+ secret or backup files (`.env`, `.ssh/*`, `*.sql`, `terraform.tfstate`…) |
+| T11 | SOFT 40 | AI-agent config or instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.mcp.json`…) |
 
-## Traffic detection (`mcp-siu-traffic`)
+HARD gives `ATTACK_PATTERN_OBSERVED`; 40+ points gives `PROBED`. **A verdict describes
+request behavior, not intent:** authorized researchers and scanners produce the same patterns.
 
-    mcp-siu-traffic REQUESTS.jsonl [--allow-origin https://app.example] [--mcp-path /mcp]
+**Evidence.**
+- A real mcp-authscan 1.1.56 scan gives `ATTACK_PATTERN_OBSERVED`, and a normal MCP client
+  session gives `CLEAN`.
+- T10 and T11 were added after the first wild traffic, a secrets sweep and an AI-config
+  reconnaissance session that T01–T09 had scored `CLEAN`. Both sessions are now test
+  fixtures (`fixtures/traffic/wild_*.jsonl`).
 
-This reads an MCP server request log in JSON-lines form, one record per request: `{"method", "path", "headers", "body", "client"?}`. Records are grouped by `client`, and each session gets a verdict: `CLEAN` (0), `PROBED` (10), `ATTACK_PATTERN_OBSERVED` (20) or `INDETERMINATE` (30). A verdict describes request behavior, not intent: authorized researchers and scanners produce the same patterns. The rules look at behavior and ignore User-Agent, which anyone can spoof. There are 11 indicators (T01-T11): password grant, unknown grant types, a code exchange without PKCE, a sweep of management routes, a foreign Origin, an alternate-transport probe, unauthenticated tools/prompts/resources listing, an OPTIONS sweep, repeated discovery, a sweep of sensitive files (T10), and requests for AI-agent config/instruction files such as CLAUDE.md, AGENTS.md or .cursorrules (T11). T10 and T11 were added after the first real traffic: both wild sessions in `fixtures/traffic/wild_*.jsonl` were scored CLEAN by T01-T09.
+## 3. Canary verification: `mcp-siu-canary`
 
-**Tested:** a real mcp-authscan 1.1.56 scan (37 requests) gives ATTACK_PATTERN_OBSERVED with 9 of 9 indicators, and a normal client session gives CLEAN. **Planned:** traffic from other scanners and real attackers, and log adapters (nginx, Cloudflare).
+```bash
+mcp-siu-canary TOKEN --pub canary-pub.json [--returned-at 2026-12-03T15:40:04Z]
+```
 
-v0.1 (synthetic bundle format) is kept in `mcp_siu/legacy/`, with its tests skipped.
+A canary token is embedded in an MCP or OAuth response, or in a decoy agent-instruction
+file. It is signed with Ed25519, so anyone holding the honeypot's **public** key can check,
+without trusting the operator:
+- that the honeypot issued it;
+- in which response field (`surface`);
+- to which client fingerprint;
+- at what time.
+
+With `--returned-at` it also gives the delay before the token came back. A returned token
+shows that the text carrying it was read and acted on. It does not by itself show *who*
+acted (a human, a script or an AI agent).
+
+- Format: `<surface><issued unix seconds, base36><client8>.<base64url Ed25519 signature>`.
+- Signed message: `mcp-siu-canary-v1|surface|ts36|client8`.
+- Surfaces: `a`–`f` are MCP/OAuth protocol responses; `g`–`k` are decoy `CLAUDE.md`,
+  `AGENTS.md`, `copilot-instructions.md`, `.cursorrules` and `.mcp.json`.
+
+**Evidence.** A token signed by the honeypot's own WebCrypto code verifies as `VALID` here,
+and changing one character gives `INVALID_SIGNATURE`.
+
+## Status
+
+- Tests: 41 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+  (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
+- **Planned:** log adapters (nginx, Cloudflare); external timestamp anchoring of evidence
+  manifests; a larger wild-traffic corpus for the traffic rules.
+
+## Disclosure
+
+Built by Leroy H. Mason (VATA) with Claude (Anthropic) as a coding assistant. Every claim in
+this README is backed by a test in `tests/` or by the fixtures in `fixtures/`.
+
+Receipts over promises.
