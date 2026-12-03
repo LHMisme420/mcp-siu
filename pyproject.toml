@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-siu"
+version = "0.3.0"
+description = "Deterministic SIU-style fraud verdicts for mcp-authscan reports"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Leroy H. Mason" }]
+dependencies = ["mcp-authscan>=1.1.56"]
+
+[project.optional-dependencies]
+test = ["pytest", "cryptography"]
+
+[project.scripts]
+mcp-siu = "mcp_siu.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/LHMisme420/mcp-siu"
+
+[tool.setuptools.packages.find]
+include = ["mcp_siu*"]
