@@ -7,8 +7,8 @@ Formats:
 Output: one JSON object per request: {"ts","client","method","path","headers","body"}.
 
 Privacy: raw client IPs are never written. client = first 16 hex chars of
-HMAC-SHA256(salt, ip), or of SHA-256(ip) when no --salt is given (warned: an unsalted
-hash of an IPv4 address can be brute-forced). With --per-day the day is mixed in, so
+HMAC-SHA256(salt, ip). --salt is required; plain SHA-256(ip) needs an explicit --unsalted,
+because an unsalted hash of an IPv4 address can be brute-forced. With --per-day the day is mixed in, so
 the same IP gets a new client id each UTC day.
 
 Limits (stated, not hidden): access logs carry no request bodies and usually no Origin
@@ -90,9 +90,12 @@ def main():
     ap = argparse.ArgumentParser(prog="mcp-siu-ingest", description="Convert web-server logs to mcp-siu-traffic input (no raw IPs).")
     ap.add_argument("log", help="log file, or - for stdin")
     ap.add_argument("--format", required=True, choices=sorted(PARSERS))
-    ap.add_argument("--salt", help="secret for HMAC client ids (recommended)")
+    ap.add_argument("--salt", help="secret for HMAC client ids (required unless --unsalted)")
+    ap.add_argument("--unsalted", action="store_true", help="allow plain SHA-256(ip) ids (reversible; not for sharing)")
     ap.add_argument("--per-day", action="store_true", help="rotate client ids per UTC day")
     a = ap.parse_args()
+    if not a.salt and not a.unsalted:
+        ap.error("--salt is required (or pass --unsalted to accept reversible SHA-256 client ids)")
     if not a.salt:
         print("mcp-siu-ingest: no --salt; client ids are unsalted SHA-256 of the IP and can be reversed by brute force", file=sys.stderr)
     src = sys.stdin if a.log == "-" else open(a.log, encoding="utf-8", errors="replace")

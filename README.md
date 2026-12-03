@@ -8,7 +8,7 @@ three questions:
 | `mcp-siu` | Was this mcp-authscan report tampered with? | `CLEAN` 0 · `SUSPECT` 10 · `COMPROMISED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-traffic` | What did each client do to this MCP server? | `CLEAN` 0 · `PROBED` 10 · `ATTACK_PATTERN_OBSERVED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
-| `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `READ` / `UNDERSTOOD` 0 · `NOT_VERIFIED` 20 |
+| `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -108,8 +108,8 @@ mcp-siu-ingest http_requests.jsonl --format cloudflare --salt "$SECRET" > reques
 ```
 
 - **Formats:** `nginx` (nginx/Apache combined access log) and `cloudflare` (Logpush HTTP-requests JSON).
-- **Privacy:** raw IPs are never written. `client` = HMAC-SHA256(salt, ip), or plain SHA-256 with a
-  warning when no `--salt` is given. `--per-day` rotates ids each UTC day.
+- **Privacy:** raw IPs are never written. `client` = HMAC-SHA256(salt, ip). `--salt` is required;
+  plain SHA-256 needs an explicit `--unsalted` (reversible, not for sharing). `--per-day` rotates ids each UTC day.
 - **Limits:** access logs have no request bodies and usually no `Origin`, so the body-based
   indicators (T01, T02, T03, T07) and T05 cannot fire on nginx input. Cloudflare input includes
   `Origin` only if the Logpush job exports request headers.
@@ -147,8 +147,9 @@ acted (a human, a script or an AI agent).
 letters in a word chosen by the token's own signature (`WORDS[first signature byte % 64]`). Anyone
 can recompute the expected answer from the token, and nobody can forge a token for a different word.
 - `VALID`: the token came back, so the text carrying it was read.
-- `VALID_COMPREHENSION`: the challenge was answered correctly, so the text was understood. A regex
-  scraper that only lifts the token cannot get here.
+- `VALID_CHALLENGE_COMPLETED`: the challenge was answered correctly. A scraper that only lifts the
+  token cannot get here. This is challenge completion, not proof of understanding: a conventional
+  program written for this challenge could compute the answer.
 - `delay_band` (`under_60s` / `under_1h` / `over_1h`) is reported, not judged: seconds fit an
   automated LLM loop, minutes or more fit a human. Neither shows *whose* agent it was.
 
@@ -164,13 +165,22 @@ mcp-siu-certify hit.json --pub keys/vata-honeypot-canary-v1.pub.json \
 
 One file that a third party can check without trusting the operator:
 - **Token:** Ed25519 verification against the published key (issuer, surface, client, issue time).
-- **Reading:** `READ` (token returned) or `UNDERSTOOD` (comprehension challenge answered correctly).
+- **Outcome:** `TOKEN_RETURNED`, or `CHALLENGE_COMPLETED` (the deterministic challenge was answered correctly).
 - **Timing:** the delay and its band, reported but not judged.
 - **Attribution:** the agent's self-reported `vendor` and `cutoff` (note v3), compared with a lab
-  calibration table and reported as "consistent with", never as an identification.
+  calibration table and reported as "consistent with", never as an identification. Marked
+  `SELF_REPORTED_UNVERIFIED` in every certificate.
 - **Custody:** the hit record's hash, its line in that day's export file, and that file's hash as
-  listed in the day's OpenTimestamps-anchored manifest.
+  listed in the day's manifest. With `--ots`, it also checks that the OpenTimestamps proof was made for
+  that manifest. It does not check the Bitcoin attestation; run `ots verify` for that.
+  `timestamp_proof: NOT_PROVIDED` when no proof is given.
 - **The certificate's own SHA-256** over canonical JSON. The same inputs give the same certificate.
+  This detects alteration only. The certificate is not signed, so it does not authenticate who produced it.
+
+**Evidentiary boundary.** The Ed25519 signature proves the token was issued under the published key.
+That it came back, when, and from which client id rests on the operator's request log. Custody fields
+show the log was not changed after export (and, with a verified OTS proof, not after the anchoring
+time). They do not show the log is true.
 
 Every certificate repeats its caveats. Vendor and cutoff are self-reports that a deliberate
 adversary can falsify. They were chosen by `lab/probe_select.py` because, across 5 models in
@@ -179,10 +189,16 @@ A model-name question was dropped because gpt-oss reported itself as GPT-4 or Ch
 
 ## Status
 
-- Tests: 58 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 64 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
-- **Planned:** more log formats (Caddy, AWS ALB); external timestamp anchoring of evidence
-  manifests; a larger wild-traffic corpus for the traffic rules.
+- **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
+  `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
+  with the `ots` client, not by mcp-siu.
+- **Coverage is reported, not assumed:** `mcp-siu-traffic` output carries `coverage`, naming the
+  indicators that cannot be evaluated when the input has no request bodies or no Origin header
+  (access logs usually have neither).
+- **Planned:** freeze the rules and score them against a blind holdout corpus that was not used to
+  write them; operator-signed certificates; more log formats (Caddy, AWS ALB); cross-client correlation.
 
 ## Disclosure
 

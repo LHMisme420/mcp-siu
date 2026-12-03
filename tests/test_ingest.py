@@ -39,10 +39,17 @@ def test_cloudflare_end_to_end_with_origin_and_ns_timestamp():
     ids = {f["id"] for s in score(recs)["sessions"].values() for f in s["flags"]}
     assert {"T11_AI_CONFIG_RECON", "T05_FOREIGN_ORIGIN"} <= ids
 
-def test_cli_pipeline_and_unsalted_warning(tmp_path):
+def test_cli_requires_salt():
     p = subprocess.run([sys.executable, "-m", "mcp_siu.ingest", os.path.join(D, "wild_combined.nginx.log"), "--format", "nginx"],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and "--salt is required" in p.stderr
+
+def test_cli_pipeline_and_unsalted_warning(tmp_path):
+    p = subprocess.run([sys.executable, "-m", "mcp_siu.ingest", os.path.join(D, "wild_combined.nginx.log"), "--format", "nginx", "--unsalted"],
                        capture_output=True, text=True)
     assert p.returncode == 0 and "unsalted" in p.stderr and "36 records, 1 lines skipped" in p.stderr
     out = tmp_path / "r.jsonl"; out.write_text(p.stdout)
     t = subprocess.run([sys.executable, "-m", "mcp_siu.traffic", str(out)], capture_output=True, text=True)
     assert t.returncode == 10 and json.loads(t.stdout)["verdict"] == "PROBED"
+    cov = json.loads(t.stdout)["coverage"]
+    assert cov["complete"] is False and "T01_PASSWORD_GRANT" in cov["absent"]["request_bodies"]["indicators_not_evaluable"]

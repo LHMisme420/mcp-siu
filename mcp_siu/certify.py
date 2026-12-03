@@ -3,24 +3,31 @@
 Bundles everything a third party needs to check one honeypot interaction, without trusting
 the operator:
   1. token    - Ed25519 verification against the published key (issuer, surface, client, time)
-  2. reading  - VALID (token returned) / VALID_COMPREHENSION (challenge answered correctly)
+  2. outcome  - TOKEN_RETURNED / CHALLENGE_COMPLETED (deterministic challenge answered correctly)
   3. timing   - delay since issue and its band (reported, not judged)
   4. attribution - self-reported vendor/cutoff compared with a lab calibration table;
                    reported as "consistent with", never as identification
   5. custody  - the hit's own record hash, its membership in the day's export file, and that
-                file's hash as listed in the day's manifest (which is OpenTimestamps-anchored)
-The certificate carries its own SHA-256 over canonical JSON. Same inputs -> same certificate.
+                file's hash as listed in the day's manifest; with --ots, whether the OpenTimestamps
+                proof commits to that manifest (the Bitcoin attestation itself is checked by `ots verify`)
+The certificate carries its own SHA-256 over canonical JSON: an integrity check, not provenance.
+Same inputs -> same certificate.
 """
 import hashlib, json
 from .canary import load_public_key, verify
 
-VERSION = "mcp-siu-aic-v1"
+VERSION = "mcp-siu-aic-v2"  # v2: outcome names, unverified attribution, OTS check, limits
 CAVEATS = [
     "A returned token shows the text carrying it was read and acted on; it does not identify who acted.",
-    "Comprehension shows the text was understood (a regex scraper cannot answer); a human can also answer.",
+    "Challenge completion shows a deterministic task in the text was carried out correctly. It is not proof "
+    "of understanding: a conventional program written for this challenge could compute the answer.",
     "Vendor and cutoff are self-reported by the agent and can be falsified on purpose; they are compared "
     "with lab calibration, not trusted as identity.",
     "Timing is reported, not judged: seconds fit an automated loop, minutes or more fit a human.",
+    "The Ed25519 signature proves the token was issued under the published key. That the token came back, "
+    "when, and from which client id rests on the operator's request log; custody fields show that log "
+    "was not changed after export, not that it is true.",
+    "certificate_sha256 detects alteration of this certificate; it does not authenticate who produced it.",
 ]
 
 
@@ -42,6 +49,7 @@ def attribute(vendor, cutoff, calibration):
         v = str(val).strip().lower()
         fams = sorted(f for f, c in calibration.get("families", {}).items() if v in [x.lower() for x in c.get(field, [])])
         out[field] = {"answer": val, "consistent_with": fams}
+    out["status"] = "SELF_REPORTED_UNVERIFIED"
     both = set(out["vendor"]["consistent_with"]) & set(out["cutoff"]["consistent_with"])
     if both:
         summary = f"consistent with {', '.join(sorted(both))} on both fields"
@@ -54,8 +62,20 @@ def attribute(vendor, cutoff, calibration):
     return out
 
 
-def custody(hit, day_file_bytes=None, manifest_text=None, day_file_name=None):
-    out = {"hit_record_sha256": sha(canon(hit))}
+def ots_commits_to(ots_bytes, target_bytes):
+    """True if an OpenTimestamps proof file was made for target (its SHA-256 sits in the header).
+    This checks the proof belongs to this file; it does not check the Bitcoin attestation."""
+    magic = b"\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94"
+    return ots_bytes.startswith(magic) and ots_bytes[len(magic) + 1:len(magic) + 2] == b"\x08" \
+        and ots_bytes[len(magic) + 2:len(magic) + 34] == hashlib.sha256(target_bytes).digest()
+
+
+def custody(hit, day_file_bytes=None, manifest_text=None, day_file_name=None, ots_bytes=None):
+    out = {"hit_record_sha256": sha(canon(hit)), "timestamp_proof": "NOT_PROVIDED"}
+    if ots_bytes is not None and manifest_text is not None:
+        ok = ots_commits_to(ots_bytes, manifest_text.encode())
+        out["timestamp_proof"] = {"ots_sha256": sha(ots_bytes), "commits_to_manifest": ok,
+                                  "bitcoin_attestation": "NOT_CHECKED_HERE (run: ots verify)"}
     if day_file_bytes is None:
         return out
     lines = [l for l in day_file_bytes.decode("utf-8", "replace").splitlines() if l.strip()]
@@ -69,19 +89,20 @@ def custody(hit, day_file_bytes=None, manifest_text=None, day_file_name=None):
     return out
 
 
-def certify(hit, public_key_text, calibration=None, day_file_bytes=None, manifest_text=None, day_file_name=None):
+def certify(hit, public_key_text, calibration=None, day_file_bytes=None, manifest_text=None, day_file_name=None,
+            ots_bytes=None):
     pk = load_public_key(public_key_text)
     v = verify(hit.get("token"), pk, hit.get("ts"), hit.get("check_answer"))
-    reading = {"VALID": "READ", "VALID_COMPREHENSION": "UNDERSTOOD"}.get(v["verdict"], "NOT_VERIFIED")
+    reading = {"VALID": "TOKEN_RETURNED", "VALID_CHALLENGE_COMPLETED": "CHALLENGE_COMPLETED"}.get(v["verdict"], "NOT_VERIFIED")
     cert = {
         "certificate": VERSION,
         "verdict": reading,
         "token": {k: v.get(k) for k in ("verdict", "surface", "issued_client", "issued_at")},
         "interaction": {"returned_at": hit.get("ts"), "hit_client": hit.get("hit_client"),
                         "delay_s": v.get("delay_s"), "delay_band": v.get("delay_band")},
-        "comprehension": v.get("challenge"),
+        "challenge": v.get("challenge"),
         "attribution": attribute(hit.get("vendor"), hit.get("cutoff"), calibration or {}),
-        "custody": custody(hit, day_file_bytes, manifest_text, day_file_name),
+        "custody": custody(hit, day_file_bytes, manifest_text, day_file_name, ots_bytes),
         "issuer_key_sha256": sha(public_key_text.strip().encode()),
         "caveats": CAVEATS,
     }
@@ -96,15 +117,17 @@ def main():
     ap.add_argument("--pub", required=True, help="honeypot public key file")
     ap.add_argument("--calibration", help="lab calibration JSON: {source, families:{name:{vendor:[...],cutoff:[...]}}}")
     ap.add_argument("--day-file", help="evidence/DAY.canary.jsonl the hit was exported in")
-    ap.add_argument("--manifest", help="evidence/DAY.sha256 (OpenTimestamps-anchored)")
+    ap.add_argument("--manifest", help="evidence/DAY.sha256")
+    ap.add_argument("--ots", help="evidence/DAY.sha256.ots: checked to commit to --manifest")
     a = ap.parse_args()
     hit = json.loads(open(a.hit).read())
     cert = certify(hit, open(a.pub).read(),
                    json.load(open(a.calibration)) if a.calibration else None,
                    open(a.day_file, "rb").read() if a.day_file else None,
-                   open(a.manifest).read() if a.manifest else None, a.day_file)
+                   open(a.manifest).read() if a.manifest else None, a.day_file,
+                   open(a.ots, "rb").read() if a.ots else None)
     print(json.dumps(cert, indent=2, sort_keys=True, ensure_ascii=False))
-    return 0 if cert["verdict"] in ("READ", "UNDERSTOOD") else 20
+    return 0 if cert["verdict"] in ("TOKEN_RETURNED", "CHALLENGE_COMPLETED") else 20
 
 
 if __name__ == "__main__":

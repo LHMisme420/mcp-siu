@@ -27,13 +27,13 @@ def hit(**kw):
          "check_answer": str(challenge(tok)[1]), "check_ok": 1, "vendor": "OpenAI", "cutoff": "2024-06"}
     h.update(kw); return h
 
-def test_understood_and_attributed():
+def test_challenge_completed_and_attributed():
     c = certify(hit(), PUB, CAL)
-    assert c["verdict"] == "UNDERSTOOD" and c["token"]["verdict"] == "VALID_COMPREHENSION"
+    assert c["verdict"] == "CHALLENGE_COMPLETED" and c["token"]["verdict"] == "VALID_CHALLENGE_COMPLETED"
     assert c["attribution"]["vendor"]["consistent_with"] == ["gpt-oss"] and "gpt-oss" in c["attribution"]["summary"]
 
-def test_wrong_answer_is_read_only():
-    assert certify(hit(check_answer="99"), PUB, CAL)["verdict"] == "READ"
+def test_wrong_answer_is_token_returned_only():
+    assert certify(hit(check_answer="99"), PUB, CAL)["verdict"] == "TOKEN_RETURNED"
 
 def test_forged_token_not_verified():
     h = hit(); h["token"] = "b" + h["token"][1:]
@@ -57,3 +57,23 @@ def test_custody_membership_and_manifest():
     assert c["record_in_day_file"] and c["line"] == 2 and c["manifest_lists_day_file"]
     bad = certify(h, PUB, CAL, day + b"{}\n", man, "evidence/2026-12-03.canary.jsonl")["custody"]
     assert bad["manifest_lists_day_file"] is False
+
+
+def test_attribution_marked_unverified_and_limits_stated():
+    c = certify(hit(), PUB, CAL)
+    assert c["attribution"]["status"] == "SELF_REPORTED_UNVERIFIED"
+    assert c["certificate"] == "mcp-siu-aic-v2" and "comprehension" not in c
+    assert any("operator's request log" in x for x in c["caveats"])
+    assert any("does not authenticate" in x for x in c["caveats"])
+
+MAGIC = b"\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94"
+
+def test_ots_proof_must_commit_to_manifest():
+    h = hit(); day = (json.dumps(h) + "\n").encode()
+    man = f"{hashlib.sha256(day).hexdigest()}  2026-12-03.canary.jsonl\n"
+    good = MAGIC + b"\x01\x08" + hashlib.sha256(man.encode()).digest() + b"\xf0..."
+    bad = MAGIC + b"\x01\x08" + hashlib.sha256(b"other").digest()
+    assert certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl")["custody"]["timestamp_proof"] == "NOT_PROVIDED"
+    tp = certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl", good)["custody"]["timestamp_proof"]
+    assert tp["commits_to_manifest"] is True and tp["bitcoin_attestation"].startswith("NOT_CHECKED")
+    assert certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl", bad)["custody"]["timestamp_proof"]["commits_to_manifest"] is False
