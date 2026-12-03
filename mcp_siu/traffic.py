@@ -15,7 +15,7 @@ from datetime import datetime
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.6.0"
+RULESET_VERSION = "traffic-0.7.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -205,8 +205,49 @@ def correlate(sessions, ctx, window=CORRELATION_WINDOW_S):
     return actors
 
 
+WAVE_GAP_S = 600
+
+
+def campaigns(sessions, out, gap=WAVE_GAP_S):
+    """Find recurring activity. Each flagged unit (a correlated actor, or a non-CLEAN session not in
+    an actor) is split into bursts at gaps longer than `gap` seconds. A burst's fingerprint is its
+    user-agent plus its exact set of (method, path). A fingerprint seen in 2+ bursts is a campaign:
+    the same request set came back, under the same or different client ids. Intervals are reported;
+    a next-wave estimate is given only after 3+ waves whose intervals agree within 10%."""
+    units = [(a["actor"], a["members"]) for a in out["actors"]]
+    units += [(sid, [sid]) for sid, v in out["sessions"].items() if "actor" not in v and v["verdict"] != "CLEAN"]
+    bursts = defaultdict(list)
+    for unit, members in units:
+        rs = sorted((r for m in members for r in sessions[m] if _ts(r) is not None), key=_ts)
+        cur = []
+        for r in rs + [None]:
+            if cur and (r is None or _ts(r) - _ts(cur[-1]) > gap):
+                uas = sorted({_ua(x) for x in cur})
+                reqset = sorted({(x.get("method", "GET"), _path(x)) for x in cur})
+                fp = hashlib.sha256(json.dumps([uas, reqset]).encode()).hexdigest()[:12]
+                bursts[fp].append({"start": _ts(cur[0]), "end": _ts(cur[-1]), "unit": unit,
+                                   "clients": sorted({str(x.get("client")) for x in cur}),
+                                   "requests": len(cur), "_ua": uas, "_n": len(reqset)})
+                cur = []
+            if r is not None:
+                cur.append(r)
+    found = []
+    for fp, waves in sorted(bursts.items()):
+        if len(waves) < 2:
+            continue
+        waves.sort(key=lambda w: w["start"])
+        iv = [round(b["start"] - a["start"], 3) for a, b in zip(waves, waves[1:])]
+        c = {"campaign": "C-" + fp, "user_agents": waves[0]["_ua"], "distinct_requests": waves[0]["_n"],
+             "waves": [{k: v for k, v in w.items() if not k.startswith("_")} for w in waves],
+             "intervals_s": iv, "client_ids_rotate": len({tuple(w["clients"]) for w in waves}) > 1}
+        if len(iv) >= 2 and max(iv) <= 1.1 * min(iv):
+            c["next_wave_estimate"] = waves[-1]["start"] + sum(iv) / len(iv)
+        found.append(c)
+    return found
+
+
 def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
-    out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}, "actors": []}
+    out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}, "actors": [], "campaigns": []}
     sessions = defaultdict(list)
     for n, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
         if not line.strip():
@@ -245,6 +286,7 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
             out["sessions"][m]["actor"] = act["actor"]
         worst = max(worst, act["verdict"], key=rank.get)
     out["actors"] = actors
+    out["campaigns"] = campaigns(sessions, out)
     out["verdict"] = worst if sessions else "INDETERMINATE"
     return out
 
