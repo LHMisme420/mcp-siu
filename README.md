@@ -44,6 +44,12 @@ fixture (`fixtures/oauth_fixture_server.py`).
 **Planned:** a false-positive check of S01 and S04 against a corpus of real
 scans, and an attack-traffic detector (track A).
 
+## Canary verification (`mcp-siu-canary`)
+
+    mcp-siu-canary TOKEN --pub canary-pub.json [--returned-at 2026-12-03T15:40:04Z]
+
+This checks a public-key-signed MCP canary token without trusting the honeypot operator. A valid token proves that the honeypot holding the matching key issued it, in that MCP response field (`surface`), to that client fingerprint, at that time. With `--returned-at` it also gives the delay before the token came back. Verdicts: `VALID` (0), `INVALID_SIGNATURE`, `MALFORMED`, `VALID_BUT_RETURNED_BEFORE_ISSUE` (20). Token format: `<surface><issued unix seconds in base36><client8>.<base64url Ed25519 signature>` over `mcp-siu-canary-v1|surface|ts36|client8`. **Tested:** a token signed by the honeypot's own JavaScript signing code verifies as VALID here, and changing one character gives INVALID_SIGNATURE.
+
 ## Traffic detection (`mcp-siu-traffic`)
 
     mcp-siu-traffic REQUESTS.jsonl [--allow-origin https://app.example] [--mcp-path /mcp]
