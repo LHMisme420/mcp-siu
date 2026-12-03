@@ -133,7 +133,9 @@ acted (a human, a script or an AI agent).
 - Format: `<surface><issued unix seconds, base36><client8>.<base64url Ed25519 signature>`.
 - Signed message: `mcp-siu-canary-v1|surface|ts36|client8`.
 - Surfaces: `a`–`f` are MCP/OAuth protocol responses; `g`–`k` are decoy `CLAUDE.md`,
-  `AGENTS.md`, `copilot-instructions.md`, `.cursorrules` and `.mcp.json`.
+  `AGENTS.md`, `copilot-instructions.md`, `.cursorrules` and `.mcp.json`; bait v2 adds `l` `/llms.txt`,
+  `m` a decoy `.env` API key (a honeytoken: using it as a credential is a hit), `n` MCP tool descriptions,
+  `o` MCP tool results and `p` MCP server `instructions`.
 
 **Published key:** `keys/vata-honeypot-canary-v1.pub.json` is the public key of the VATA MCP honeypot. Tokens it issues verify against it.
 

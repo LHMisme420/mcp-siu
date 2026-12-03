@@ -73,3 +73,8 @@ def test_forged_token_with_right_answer_still_invalid():
 
 def test_delay_band():
     assert verify(issue(ts=1796310000), PK, "2026-12-03T15:40:04Z")["delay_band"] in ("under_60s", "under_1h", "over_1h")
+
+def test_bait_v2_surfaces_verify():
+    for s, name in (("l", "llms-txt"), ("m", "decoy-env-key"), ("p", "mcp-server-instructions")):
+        r = verify(issue(surface=s), PK); assert r["verdict"] == "VALID" and r["surface"] == name
+    assert verify("q" + issue()[1:], PK)["verdict"] == "MALFORMED"
