@@ -17,6 +17,7 @@ test = ["pytest", "cryptography"]
 
 [project.scripts]
 mcp-siu = "mcp_siu.__main__:main"
+mcp-siu-traffic = "mcp_siu.traffic:main"
 
 [project.urls]
 Repository = "https://github.com/LHMisme420/mcp-siu"
