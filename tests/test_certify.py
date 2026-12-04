@@ -75,5 +75,51 @@ def test_ots_proof_must_commit_to_manifest():
     bad = MAGIC + b"\x01\x08" + hashlib.sha256(b"other").digest()
     assert certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl")["custody"]["timestamp_proof"] == "NOT_PROVIDED"
     tp = certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl", good)["custody"]["timestamp_proof"]
-    assert tp["commits_to_manifest"] is True and tp["bitcoin_attestation"].startswith("NOT_CHECKED")
+    assert tp["proof_state"] == "HEADER_MATCH"
+    assert tp["commits_to_manifest"] is False
+    assert tp["bitcoin_attestation"].startswith("NOT_CHECKED")
     assert certify(h, PUB, CAL, day, man, "x/2026-12-03.canary.jsonl", bad)["custody"]["timestamp_proof"]["commits_to_manifest"] is False
+
+
+def test_ots_pending_and_anchored_are_distinct():
+    from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
+    from opentimestamps.core.op import OpSHA256
+    from opentimestamps.core.notary import (
+        PendingAttestation,
+        BitcoinBlockHeaderAttestation,
+    )
+    from opentimestamps.core.serialize import BytesSerializationContext
+    from mcp_siu.certify import ots_commits_to
+
+    target = b"synthetic manifest"
+    digest = hashlib.sha256(target).digest()
+
+    def proof_bytes(attestation):
+        stamp = Timestamp(digest)
+        stamp.attestations.add(attestation)
+        proof = DetachedTimestampFile(OpSHA256(), stamp)
+        ctx = BytesSerializationContext()
+        proof.serialize(ctx)
+        return ctx.getbytes()
+
+    pending = proof_bytes(
+        PendingAttestation("https://calendar.example.invalid")
+    )
+    anchored = proof_bytes(
+        BitcoinBlockHeaderAttestation(900000)
+    )
+
+    assert ots_commits_to(pending, target) == "PENDING_ATTESTATION"
+    assert ots_commits_to(anchored, target) == "ANCHORED"
+    assert ots_commits_to(anchored, b"wrong") == "UNAVAILABLE"
+    assert ots_commits_to(anchored + b"junk", target) == "HEADER_MATCH"
+    assert ots_commits_to(None, target) == "UNAVAILABLE"
+
+    from mcp_siu.certify import custody
+    result = custody({}, manifest_text=target.decode(),
+                     ots_bytes=anchored)["timestamp_proof"]
+
+    assert result["proof_state"] == "ANCHORED"
+    assert result["commits_to_manifest"] is True
+    assert result["anchor_verified"] is False
+    assert result["bitcoin_attestation"].startswith("NOT_CHECKED")

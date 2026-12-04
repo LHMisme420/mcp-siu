@@ -91,3 +91,30 @@ def test_bait_v3_surfaces_verify():
 def test_agent_discovery_surfaces_verify():
     for surface, name in (("w", "a2a-agent-card"), ("x", "mcp-discovery"), ("y", "llms-full-txt")):
         r = verify(issue(surface=surface), PK); assert r["verdict"] == "VALID" and r["surface"] == name
+
+
+def test_public_key_validation_under_optimization():
+    import pytest
+
+    malformed = [
+        json.dumps({"alg": "rsa", "public_key": PUB}),
+        json.dumps({"alg": "ed25519", "public_key": b64(bytes(31))}),
+    ]
+
+    for key in malformed:
+        with pytest.raises(ValueError):
+            load_public_key(key)
+
+        code = (
+            "from mcp_siu.canary import load_public_key\n"
+            "try:\n"
+            "    load_public_key(" + repr(key) + ")\n"
+            "except ValueError:\n"
+            "    raise SystemExit(0)\n"
+            "raise SystemExit(1)\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-O", "-c", code],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr

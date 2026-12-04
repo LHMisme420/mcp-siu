@@ -27,6 +27,8 @@ CAVEATS = [
     "The Ed25519 signature proves the token was issued under the published key. That the token came back, "
     "when, and from which client id rests on the operator's request log; custody fields show that log "
     "was not changed after export, not that it is true.",
+    "ANCHORED means a Bitcoin block-header attestation is structurally present; "
+    "blockchain inclusion and timestamp validity require independent verification.",
     "certificate_sha256 detects alteration of this certificate; it does not authenticate who produced it.",
 ]
 
@@ -63,19 +65,66 @@ def attribute(vendor, cutoff, calibration):
 
 
 def ots_commits_to(ots_bytes, target_bytes):
-    """True if an OpenTimestamps proof file was made for target (its SHA-256 sits in the header).
-    This checks the proof belongs to this file; it does not check the Bitcoin attestation."""
-    magic = b"\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94"
-    return ots_bytes.startswith(magic) and ots_bytes[len(magic) + 1:len(magic) + 2] == b"\x08" \
-        and ots_bytes[len(magic) + 2:len(magic) + 34] == hashlib.sha256(target_bytes).digest()
+    """Classify proof structure without claiming blockchain verification."""
+    if ots_bytes is None or target_bytes is None:
+        return "UNAVAILABLE"
+
+    from opentimestamps.core.timestamp import DetachedTimestampFile
+    magic = b'\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94'
+    digest = hashlib.sha256(target_bytes).digest()
+    header = magic + bytes([DetachedTimestampFile.MAJOR_VERSION, 8]) + digest
+
+    if not ots_bytes.startswith(header):
+        return "UNAVAILABLE"
+
+    try:
+        from opentimestamps.core.timestamp import DetachedTimestampFile
+        from opentimestamps.core.serialize import BytesDeserializationContext
+        from opentimestamps.core.notary import (
+            PendingAttestation,
+            BitcoinBlockHeaderAttestation,
+        )
+    except ImportError:
+        return "HEADER_MATCH"
+
+    try:
+        proof = DetachedTimestampFile.deserialize(
+            BytesDeserializationContext(ots_bytes)
+        )
+        if proof.timestamp.msg != digest:
+            return "UNAVAILABLE"
+
+        attestations = [
+            attestation
+            for _, attestation in proof.timestamp.all_attestations()
+        ]
+    except Exception:
+        return "HEADER_MATCH"
+
+    if any(isinstance(a, BitcoinBlockHeaderAttestation)
+           for a in attestations):
+        return "ANCHORED"
+
+    if any(isinstance(a, PendingAttestation)
+           for a in attestations):
+        return "PENDING_ATTESTATION"
+
+    return "STRUCTURE_VALID"
 
 
 def custody(hit, day_file_bytes=None, manifest_text=None, day_file_name=None, ots_bytes=None):
     out = {"hit_record_sha256": sha(canon(hit)), "timestamp_proof": "NOT_PROVIDED"}
     if ots_bytes is not None and manifest_text is not None:
-        ok = ots_commits_to(ots_bytes, manifest_text.encode())
-        out["timestamp_proof"] = {"ots_sha256": sha(ots_bytes), "commits_to_manifest": ok,
-                                  "bitcoin_attestation": "NOT_CHECKED_HERE (run: ots verify)"}
+        state = ots_commits_to(ots_bytes, manifest_text.encode())
+        out["timestamp_proof"] = {
+            "ots_sha256": sha(ots_bytes),
+            "proof_state": state,
+            "commits_to_manifest": state in (
+                "STRUCTURE_VALID", "PENDING_ATTESTATION", "ANCHORED"
+            ),
+            "bitcoin_attestation": "NOT_CHECKED_HERE (run: ots verify)",
+            "anchor_verified": False,
+        }
     if day_file_bytes is None:
         return out
     lines = [l for l in day_file_bytes.decode("utf-8", "replace").splitlines() if l.strip()]

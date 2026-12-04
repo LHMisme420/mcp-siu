@@ -39,10 +39,15 @@ def check_signature(rec, pub):
 def check_timestamp(record_bytes, ots_bytes, do_bitcoin):
     if not ots_bytes:
         return "NO_PROOF", "no --ots given", True
-    if not ots_commits_to(ots_bytes, record_bytes):
-        return "PROOF_MISMATCH", "the OTS proof was not made for this record", False
+    state = ots_commits_to(ots_bytes, record_bytes)
+    if state == "UNAVAILABLE":
+        return "PROOF_MISMATCH", "no matching OTS proof available for this record", False
+    if state == "HEADER_MATCH":
+        return "PROOF_INVALID", "header matches but proof structure is not validated", False
+    if state not in ("STRUCTURE_VALID", "PENDING_ATTESTATION", "ANCHORED"):
+        return "PROOF_INVALID", "unrecognized proof state", False
     if not do_bitcoin:
-        return "COMMITS_OK", "proof matches record; Bitcoin not checked (pass --bitcoin)", True
+        return "COMMITS_OK", f"{state}; Bitcoin not checked (pass --bitcoin)", True
     try:
         from opentimestamps.core.timestamp import DetachedTimestampFile
         from opentimestamps.core.serialize import StreamDeserializationContext

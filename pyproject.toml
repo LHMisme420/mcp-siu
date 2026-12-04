@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-siu"
-version = "0.20.0"
+version = "0.21.0"
 description = "Deterministic SIU-style fraud verdicts for mcp-authscan reports"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Leroy H. Mason" }]
-dependencies = ["mcp-authscan>=1.1.56", "cryptography>=42"]
+dependencies = ["mcp-authscan>=1.1.56", "cryptography>=42", "opentimestamps>=0.4.5"]
 
 [project.optional-dependencies]
 test = ["pytest", "cryptography"]
