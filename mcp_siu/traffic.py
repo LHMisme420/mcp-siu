@@ -121,8 +121,9 @@ AI_INFERENCE = ("/api/tags", "/ollama/api/tags", "/v1/models", "/api/models", "/
 COMPLETION_POST = ("/api/chat/completions", "/v1/chat/completions", "/v1/completions", "/api/generate", "/api/chat")
 
 
-# Paths that have no legitimate reason to be requested from a server: fetching one is credential
-# harvesting (EMERALDWHALE-style), even once. Last path segment match so subdir copies count
+# High-risk credential paths: a fetch is consistent with credential harvesting (EMERALDWHALE-style),
+# even a single one. An authorized researcher or the server owner may also request them; PROBED marks
+# the probe pattern, not intent. Last path segment match so subdir copies count
 # (/deploy/.env, /var/www/.env), plus exposed git metadata.
 CRED_SEGMENTS = (".env", ".env.production", ".env.local", ".env.save", ".env.bak", ".env.dev")
 def _cred_file(p):
@@ -134,7 +135,7 @@ def _cred_file(p):
 def t13_credential_file_access(rs, ctx):
     hit = sorted({_path(r) for r in rs if _cred_file(_path(r))})
     if hit:
-        return f"fetched never-legitimate credential path(s): {hit}"
+        return f"fetched high-risk credential path(s): {hit}"
 
 
 def t12_ai_inference_probe(rs, ctx):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-siu"
-version = "0.17.0"
+version = "0.17.1"
 description = "Deterministic SIU-style fraud verdicts for mcp-authscan reports"
 readme = "README.md"
 requires-python = ">=3.11"
