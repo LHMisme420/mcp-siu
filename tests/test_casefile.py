@@ -69,3 +69,32 @@ def test_deterministic_and_self_hashing():
 def test_no_activity():
     cf = build(R(req("zzzz", "2026-12-04T10:00:00Z", "/.git/config")), b"", ["nomatch99"])
     assert cf["verdict"] == "NO_ACTIVITY" and cf["actor"]["request_count"] == 0
+
+
+def test_independent_token_reverification_ignores_operator_flag():
+    import base64
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+    from mcp_siu.canary import message
+    sk = Ed25519PrivateKey.generate()
+    bb = lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+    pub = json.dumps({"alg": "ed25519", "public_key": bb(sk.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw))})
+    def b36(n):
+        d = "0123456789abcdefghijklmnopqrstuvwxyz"; s = ""
+        while n: n, r = divmod(n, 36); s = d[r] + s
+        return s
+    t = b36(1796330000); cl = "aa11bb22"
+    tok = f"v{t}{cl}." + bb(sk.sign(message("v", t, cl)))
+    reqs = R(req(cl + "00000000", "2026-12-04T02:00:00Z", "/.git/config"))
+    # real signed token but operator flag=0 -> re-verification ACCEPTS (flag not trusted)
+    good = R(hit(cl, cl, "2026-12-04T05:00:00Z", valid=0)); good = R(dict(json.loads(good.decode()), token=tok))
+    r = build(reqs, good, [cl], pub)
+    assert r["verdict"] == "DECOY_RETURNED"
+    assert r["decoy_activity"]["returned_by_actor"][0]["authenticity"] == "token_signature_reverified:VALID"
+    # forged token but operator flag=1 -> re-verification REJECTS (flag not trusted)
+    sig = tok.split(".")[1]; i = len(sig) // 2
+    forged_tok = tok[:-len(sig) + i] + ("A" if sig[i] != "A" else "B") + tok[-len(sig) + i + 1:]
+    forged = R(dict(json.loads(R(hit(cl, cl, "2026-12-04T05:00:00Z", valid=1)).decode()), token=forged_tok))
+    r2 = build(reqs, forged, [cl], pub)
+    assert r2["decoy_activity"]["returned_by_actor"] == []

@@ -123,3 +123,18 @@ def test_approver_key_cannot_sign_receipts():
 
 def test_unsigned_mode_reports_not_checked():
     assert reconcile(M, E)["authentication"] == {"mode": "NOT_CHECKED"}
+
+
+def test_incomplete_mandate_fails_closed():
+    # a mandate with no max_amount must NOT silently authorize any amount (fail-closed, review #3)
+    m = {k: v for k, v in MAND.items() if k != "max_amount"}
+    r = reconcile(j(m), j(ex(amount="999999")))
+    assert "R18_MANDATE_INCOMPLETE" in ids(r) and r["disposition"] == "REFER_TO_SIU"
+
+def test_missing_payee_field_fails_closed():
+    m = {k: v for k, v in MAND.items() if k != "payee"}
+    r = reconcile(j(m), j(ex(payee="acct:anywhere")))
+    assert "R18_MANDATE_INCOMPLETE" in ids(r) and r["disposition"] == "REFER_TO_SIU"
+
+def test_complete_mandate_no_r18():
+    assert "R18_MANDATE_INCOMPLETE" not in ids(reconcile(j(MAND), j(ex())))
