@@ -18,6 +18,7 @@ elsewhere. All of this is stated in the case file's own caveats.
 """
 import json
 from .certify import canon, sha
+from .canary import load_public_key, verify as _verify_token
 
 VERSION = "mcp-siu-casefile-v1"
 
@@ -40,6 +41,10 @@ CAVEATS = [
     "does not itself prove they are the same party across days.",
     "This record is tamper-evident (self-hashing), not authenticated: the SHA-256 detects change, it does "
     "not prove who produced the file.",
+    "Token authenticity is re-verified against the honeypot public key when --pub is given; without it, "
+    "the operator-recorded valid flag is trusted and returns are marked not independently verified.",
+    "Client-id matches use full-id or prefix equality (hit_client ids are 8 hex); an 8-hex-prefix match "
+    "is an investigative lead, not proof the two ids are the same party.",
 ]
 
 
@@ -65,15 +70,18 @@ def _ua(r):
 
 
 def _match(cid, ids):
-    """A record's client id matches the actor if it shares any given id by full value or 8-char prefix."""
+    """A record's client id matches the actor on full equality, or when one id is a prefix of the other
+    (honeypot hit_client ids are truncated to 8 hex). This can still collide on an 8-hex prefix; such a
+    match is a lead, not proof of identity (stated in the case file caveats)."""
     cid = str(cid or "")
-    return any(cid == i or cid[:8] == i[:8] or cid.startswith(i) for i in ids)
+    return any(cid == i or cid.startswith(i) or i.startswith(cid) for i in ids if i)
 
 
-def build(requests_raw: bytes, canary_raw: bytes, client_ids):
+def build(requests_raw: bytes, canary_raw: bytes, client_ids, canary_pubkey_text=None):
     ids = [str(i) for i in client_ids]
     reqs = _rows(requests_raw)
     hits = _rows(canary_raw) if canary_raw else []
+    pk = load_public_key(canary_pubkey_text) if canary_pubkey_text else None
     mine = sorted((r for r in reqs if _match(r.get("client"), ids)), key=lambda r: str(r.get("ts")))
 
     harvest, recon = [], 0
@@ -90,11 +98,21 @@ def build(requests_raw: bytes, canary_raw: bytes, client_ids):
     # Bind by the hit's own issued_client / hit_client. "Returned" is not asserted to be data exfiltration.
     issued_to_actor, used_by_actor = [], []
     for h in hits:
-        if not h.get("valid"):
+        # Authenticity: re-verify the token's own Ed25519 signature when a public key is supplied,
+        # rather than trusting the operator-recorded "valid" flag. Fall back to the flag only if no key.
+        tok = h.get("token")
+        if pk is not None and tok:
+            v = _verify_token(tok, pk, h.get("ts"), str(h.get("check_answer")) if h.get("check_answer") is not None else None)
+            authentic = v["verdict"] in ("VALID", "VALID_CHALLENGE_COMPLETED")
+            auth_basis = "token_signature_reverified:" + v["verdict"]
+        else:
+            authentic = bool(h.get("valid"))
+            auth_basis = "operator_flag_only (no --pub; not independently verified)"
+        if not authentic:
             continue
         rec = {"ts": h.get("ts"), "surface": h.get("surface"), "issued_client": h.get("issued_client"),
                "hit_client": str(h.get("hit_client")), "delay_s": h.get("delay_s"),
-               "challenge_passed": h.get("check_ok") == 1,
+               "challenge_passed": h.get("check_ok") == 1, "authenticity": auth_basis,
                "vendor": h.get("vendor"), "cutoff": h.get("cutoff")}
         if _match(h.get("issued_client"), ids):
             issued_to_actor.append(rec)   # a decoy issued to this actor was used (by anyone)
@@ -168,10 +186,11 @@ def main():
     ap.add_argument("requests", help="request log (JSON lines, as exported to evidence/DAY.requests.jsonl)")
     ap.add_argument("--canary", help="canary-hit log (evidence/DAY.canary.jsonl)")
     ap.add_argument("--client", action="append", required=True, help="actor client id or 8-char prefix (repeatable)")
+    ap.add_argument("--pub", help="honeypot canary public key (keys/canary-pub.json); re-verifies token signatures instead of trusting the recorded flag")
     a = ap.parse_args()
     cf = build(open(a.requests, "rb").read(),
                open(a.canary, "rb").read() if a.canary else b"",
-               a.client)
+               a.client, open(a.pub).read() if a.pub else None)
     print(json.dumps(cf, indent=2, sort_keys=True, ensure_ascii=False))
     return {"NO_ACTIVITY": 30, "RECON_ONLY": 0, "NOTE_HARVESTED": 10,
             "CREDENTIAL_HARVESTED": 10, "DECOY_RETURNED": 20}[cf["verdict"]]

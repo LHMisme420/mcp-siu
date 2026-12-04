@@ -68,12 +68,22 @@ def verify(record_bytes, pub=None, ots_bytes=None, do_bitcoin=False):
     i_s, i_d, i_ok = check_integrity(rec)
     s_s, s_d, s_ok = check_signature(rec, pub)
     t_s, t_d, t_ok = check_timestamp(record_bytes, ots_bytes, do_bitcoin)
+    failed = not (i_ok and s_ok and t_ok)
+    integ_ok = i_s == "INTACT"
+    prov_ok = s_s.startswith("SIGNED_BY")   # author actually established (not merely UNSIGNED/NOT_CHECKED)
+    if failed:
+        verdict = "FAILED"        # a layer that was present is wrong
+    elif integ_ok and prov_ok:
+        verdict = "VERIFIED"      # integrity intact and author established (timestamp, if present, also passed)
+    else:
+        verdict = "INCOMPLETE"    # nothing failed, but author not established (unsigned or no --pub)
     return {
         "record": rec.get("certificate") or rec.get("casefile") or "unknown",
         "integrity": {"status": i_s, "detail": i_d},
         "provenance": {"status": s_s, "detail": s_d},
         "timestamp": {"status": t_s, "detail": t_d},
-        "verified": bool(i_ok and s_ok and t_ok),
+        "verdict": verdict,
+        "verified": verdict == "VERIFIED",
     }
 
 
@@ -93,8 +103,8 @@ def main():
     print(f"record     : {r['record']}")
     for layer in ("integrity", "provenance", "timestamp"):
         print(f"{layer:<11}: {r[layer]['status']:<22} {r[layer]['detail']}")
-    print(f"=> {'VERIFIED' if r['verified'] else 'FAILED'}")
-    return 0 if r["verified"] else 20
+    print(f"=> {r['verdict']}" + ("" if r['verdict'] != "INCOMPLETE" else "  (integrity intact; author and/or timestamp not established)"))
+    return {"VERIFIED": 0, "INCOMPLETE": 10, "FAILED": 20}[r["verdict"]]
 
 
 if __name__ == "__main__":

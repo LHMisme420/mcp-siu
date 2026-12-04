@@ -24,10 +24,10 @@ The chain cannot show that receipts were cut off at the END. The report gives th
 count; compare them with a head published or timestamped (e.g. OpenTimestamps) at the time.
 """
 import base64, hashlib, json
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-VERSION = "reconcile-0.2.0"
+VERSION = "reconcile-0.3.0"
 
 
 def canon(o):
@@ -85,7 +85,8 @@ def _d(x):
 
 def _t(s):
     try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # naive timestamps treated as UTC
     except ValueError:
         return None
 
@@ -120,6 +121,11 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
             flag("R01_NO_MANDATE", "HARD", f"cites mandate {mid!r}, which does not exist" if mid else "cites no mandate")
             rec["authorized"] = None
         else:
+            REQUIRED = ("agent", "tool", "payee", "currency", "max_amount", "not_before", "not_after")
+            missing = [k for k in REQUIRED if m.get(k) in (None, "")]
+            if missing:
+                flag("R18_MANDATE_INCOMPLETE", "HARD",
+                     f"mandate is missing required field(s) {missing}; authority cannot be confirmed (fail-closed)")
             lim = _d(m.get("max_amount"))
             rec["authorized"] = {"amount": m.get("max_amount"), "currency": m.get("currency"), "payee": m.get("payee"),
                                  "agent": m.get("agent"), "tool": m.get("tool"), "principal": m.get("principal")}
