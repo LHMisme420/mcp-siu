@@ -158,3 +158,26 @@ def test_campaign_prediction_needs_three_consistent_waves():
 
 def test_one_off_and_clean_traffic_make_no_campaign():
     assert analyze(WILD_INFER)["campaigns"] == [] and analyze(BENIGN)["campaigns"] == []
+
+
+# ---- T13 credential-file access (traffic-0.8.0): a single fetch of a never-legitimate secret path
+def test_t13_single_git_config_fetch_is_probed():
+    r = analyze(rec(method="GET", path="/.git/config").encode())
+    assert r["verdict"] == "PROBED" and "T13_CREDENTIAL_FILE_ACCESS" in [f["id"] for f in r["sessions"]["session"]["flags"]]
+
+def test_t13_env_in_subdir_and_variants():
+    for p in ("/.env", "/deploy/.env", "/var/www/.env", "/.env.production", "/.git/HEAD"):
+        assert analyze(rec(path=p).encode())["verdict"] == "PROBED", p
+
+def test_t13_does_not_fire_on_benign_paths():
+    for p in ("/", "/favicon.ico", "/llms.txt", "/environment", "/.well-known/mcp.json", "/api/config"):
+        r = analyze(rec(path=p).encode())
+        assert "T13_CREDENTIAL_FILE_ACCESS" not in [f["id"] for f in r["sessions"]["session"]["flags"]], p
+
+def test_headers_as_string_are_parsed():
+    # evidence-export format stores headers as a JSON string; analyze must tolerate it
+    line = json.dumps({"ts": "2026-12-04T10:00:00Z", "client": "x", "method": "GET", "path": "/",
+                       "headers": json.dumps({"user-agent": "Mozilla/5.0", "origin": "https://evil.test"})})
+    r = analyze(line.encode(), allowed_origins=["https://ok.test"])
+    assert r["verdict"] in ("CLEAN", "PROBED")  # parsed without crashing; origin now visible to T05
+    assert "T05_FOREIGN_ORIGIN" in [f["id"] for f in r["sessions"]["x"]["flags"]]

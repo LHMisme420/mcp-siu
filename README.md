@@ -88,6 +88,7 @@ behavior and never at User-Agent, which anyone can set.
 | T10 | SOFT 40 | sweep of 3+ secret or backup files (`.env`, `.ssh/*`, `*.sql`, `terraform.tfstate`…) |
 | T11 | SOFT 40 | AI-agent config or instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.mcp.json`…) |
 | T12 | SOFT 40 | AI inference endpoints (Ollama `/api/tags`, OpenAI-compatible `/v1/models`, Open WebUI, Gradio, ComfyUI): 2+ paths, or any POST to a completion path (LLMjacking liveness check) |
+| T13 | SOFT 40 | Fetch of a never-legitimate credential path (`/.git/config`, `/.env` and subdir/variant copies, exposed `.git` metadata) — flags a single fetch, not just a sweep |
 
 HARD gives `ATTACK_PATTERN_OBSERVED`; 40+ points gives `PROBED`. **A verdict describes
 request behavior, not intent:** authorized researchers and scanners produce the same patterns.
@@ -290,7 +291,7 @@ not proven to be the same party across daily id rotation.
 
 ## Status
 
-- Tests: 98 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 102 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
@@ -298,6 +299,8 @@ not proven to be the same party across daily id rotation.
 - **Coverage is reported, not assumed:** `mcp-siu-traffic` output carries `coverage`, naming the
   indicators that cannot be evaluated when the input has no request bodies or no Origin header
   (access logs usually have neither).
+- `mcp-siu-traffic` accepts records whose `headers` is a dict or a JSON string, so OpenTimestamps-anchored
+  evidence exports feed back into the analyzer unchanged.
 - **Planned:** freeze the rules and score them against a blind holdout corpus that was not used to
   write them; operator-signed certificates; more log formats (Caddy, AWS ALB); 
 

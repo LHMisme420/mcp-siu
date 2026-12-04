@@ -15,7 +15,10 @@ def test_nginx_end_to_end_detects_both_wild_sessions():
     recs, skipped = convert(NGINX, "nginx", salt="s")
     assert len(recs) == 36 and skipped == [37]
     flags = {sid: [f["id"] for f in s["flags"]] for sid, s in score(recs)["sessions"].items()}
-    assert sorted(map(sorted, flags.values())) == [[], ["T10_SENSITIVE_FILE_SWEEP"], ["T11_AI_CONFIG_RECON"]], flags
+    # T13 (credential-file access) also fires on both attacker sessions; benign session stays empty (no FP)
+    assert sorted(map(sorted, flags.values())) == [
+        [], ["T10_SENSITIVE_FILE_SWEEP", "T13_CREDENTIAL_FILE_ACCESS"],
+        ["T11_AI_CONFIG_RECON", "T13_CREDENTIAL_FILE_ACCESS"]], flags
 
 def test_no_raw_ip_in_output():
     out = json.dumps(convert(NGINX, "nginx", salt="s")[0] + convert(CF, "cloudflare", salt="s")[0])
