@@ -11,6 +11,7 @@ three questions:
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
 | `mcp-siu-casefile` | One actor's full event timeline + attempted-vs-successful exfiltration, as a tamper-evident record | `RECON_ONLY` 0 · `*_HARVESTED` 10 · `EXFIL_SUCCESSFUL` 20 |
+| `mcp-siu-opsign` | Operator Ed25519 signature over any record (certificate, case file, manifest): keygen / sign / verify | signature `VALID` 0 · `INVALID` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -289,9 +290,26 @@ not store issued token values, so harvest-to-use is bound via the returned token
 returned here may still be used elsewhere; and client ids given as one actor are treated as one actor,
 not proven to be the same party across daily id rotation.
 
+## Operator signatures (`mcp-siu-opsign`)
+
+A certificate or case file self-hashes, which detects tampering but does not say *who* produced it.
+An operator signature closes that gap.
+
+```bash
+mcp-siu-opsign keygen --out operator --key-id vata-operator-1   # operator.key (secret) + operator.pub.json (publish)
+mcp-siu-opsign sign casefile.json --key operator.key --key-id vata-operator-1 > casefile.signed.json
+mcp-siu-opsign verify casefile.signed.json --pub operator.pub.json
+```
+
+The signature is Ed25519 over the record's canonical JSON (excluding the signature block), so it also
+commits to the record's own `*_sha256`. Anyone with the published public key can confirm the record
+came from the operator and is unchanged; altering any field, including the self-hash, fails verification.
+The private key never appears in the record (detached signature). This is provenance on top of the
+existing integrity hash and OpenTimestamps anchoring: *who* (signature), *unaltered* (hash), *before when* (OTS).
+
 ## Status
 
-- Tests: 102 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 110 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
