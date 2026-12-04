@@ -64,10 +64,10 @@ def load_public_key(text):
     text = text.strip()
     if text.startswith("{"):
         d = json.loads(text)
-        assert d.get("alg") == "ed25519", "public key alg must be ed25519"
+        if d.get("alg") != "ed25519": raise ValueError("public key alg must be ed25519")
         text = d["public_key"]
     raw = _b64(text)
-    assert len(raw) == 32, "Ed25519 public key must be 32 bytes"
+    if len(raw) != 32: raise ValueError("Ed25519 public key must be 32 bytes")
     return Ed25519PublicKey.from_public_bytes(raw)
 
 

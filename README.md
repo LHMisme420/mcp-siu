@@ -10,7 +10,7 @@ three questions:
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
-| `mcp-siu-casefile` | One actor's full event timeline + attempted-vs-successful exfiltration, as a tamper-evident record | `RECON_ONLY` 0 · `*_HARVESTED` 10 · `EXFIL_SUCCESSFUL` 20 |
+| `mcp-siu-casefile` | Actor timeline, delivery stages, candidate relationships and tamper-evident custody | `NO_ACTIVITY` / `RECON_ONLY` 0 · `*_BAIT_REQUESTED` 10 · `DECOY_RETURNED` 20 |
 | `mcp-siu-opsign` | Operator Ed25519 signature over any record (certificate, case file, manifest): keygen / sign / verify | signature `VALID` 0 · `INVALID` 20 |
 | `mcp-siu-verify` | One command to check a record's every layer: integrity (self-hash), provenance (operator signature), timestamp (OTS + Bitcoin) | `VERIFIED` 0 · `FAILED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
@@ -277,17 +277,17 @@ mcp-siu-casefile evidence/2026-12-03.requests.jsonl --canary evidence/2026-12-03
 Given the request log, the canary-hit log, and the client id(s) that identify an actor, it assembles
 the actor's whole timeline across both logs and classifies credential activity:
 
-- **harvest** — every bait path the actor fetched (the decoys it took);
+- **bait requests** — requested bait paths; a request alone does not establish delivery or acquisition;
 - **attempted exfiltration** — credential-bearing decoys taken but never seen used;
 - **successful exfiltration** — a decoy token issued to the actor that was later *returned* (used),
   bound by the returned token's own `issued_client` and `surface`. A token returned by the actor but
   *issued to a different actor* is flagged as a handoff/resale (`C04`).
 
-Verdict: `RECON_ONLY` / `NOTE_HARVESTED` / `CREDENTIAL_HARVESTED` / `EXFIL_SUCCESSFUL`. The record is
+Verdict: `NO_ACTIVITY` / `RECON_ONLY` / `NOTE_BAIT_REQUESTED` / `CREDENTIAL_BAIT_REQUESTED` / `DECOY_RETURNED`. The record is
 self-hashing (canonical JSON + SHA-256) and anchorable with OpenTimestamps like a certificate.
 
 It states its own limits: fetching a decoy is collection, not proof of intent; the request log does
-not store issued token values, so harvest-to-use is bound via the returned token; a decoy not seen
+not store issued token values, so request-to-return relationships are evaluated using the returned token; a decoy not seen
 returned here may still be used elsewhere; and client ids given as one actor are treated as one actor,
 not proven to be the same party across daily id rotation.
 
@@ -324,13 +324,50 @@ Checks every layer a record carries and reports `VERIFIED` only if none fails:
 Terminology note: a returned canary is reported as `DECOY_RETURNED` (the decoy was read and acted on, or
 a credential replayed), not "exfiltration" - the case file does not assert that data left a victim.
 
+## v0.21.0 — External review hardening
+
+Five remaining external review points addressed:
+
+- **#9 — Key validation:** malformed algorithms and invalid Ed25519 key lengths
+  raise explicit exceptions, including under Python optimized mode.
+- **#8 — Custody:** request events and relationship counts are reported separately
+  rather than summed into a potentially duplicated event total.
+- **#5 — Identity matching:** exact matches take precedence. Prefix matches require
+  at least eight hexadecimal characters. Ambiguous matches are reported as
+  candidate relationships, not established attribution.
+- **#6 — Delivery stages:** `bait_requested`, `decoy_served`, `token_returned`
+  and `challenge_completed` distinguish separate observations. A request alone
+  does not prove delivery, acquisition or exfiltration.
+- **#4 — Timestamp proof classification:** the OpenTimestamps parser validates
+  proof structure rather than relying on embedded digest bytes alone.
+
+| OTS proof state | Meaning |
+|---|---|
+| `UNAVAILABLE` | No matching proof available |
+| `HEADER_MATCH` | Header matches, but proof structure is not validated |
+| `STRUCTURE_VALID` | Proof parses successfully without a recognized pending or Bitcoin attestation |
+| `PENDING_ATTESTATION` | Structurally valid proof contains a pending attestation |
+| `ANCHORED` | Structurally valid proof contains a Bitcoin block-header attestation |
+
+`ANCHORED` does not establish independently verified Bitcoin inclusion.
+A malformed header-only proof fails the downstream verifier.
+
+**Compatibility:** casefile records now use `mcp-siu-casefile-v2`.
+Consumers must account for revised verdict names, delivery stages,
+candidate relationships and custody fields. Timestamp consumers must
+handle explicit proof states rather than treating them as booleans.
+
+**Local regression receipt:** 131 passed, 10 skipped, 1 xfailed,
+0 failed; pytest exit code 0. Synthetic timestamp fixtures establish
+parser behavior, not real-world blockchain inclusion.
+
 ## Status
 
-- Tests: 110 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 131 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
-  `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
-  with the `ots` client, not by mcp-siu.
+  `mcp-siu-certify --ots` validates proof structure and manifest commitment. Bitcoin inclusion
+  is checked separately using `ots verify` or `mcp-siu-verify --bitcoin`.
 - **Coverage is reported, not assumed:** `mcp-siu-traffic` output carries `coverage`, naming the
   indicators that cannot be evaluated when the input has no request bodies or no Origin header
   (access logs usually have neither).

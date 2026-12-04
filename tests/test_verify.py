@@ -49,6 +49,36 @@ def test_ots_mismatch_fails_even_if_signed():
 
 def test_signed_with_matching_ots_is_verified():
     signed = sign_record(make_casefile(), PRIV, "op-1"); rb = b(signed)
-    good = MAGIC + b"\x01\x08" + hashlib.sha256(rb).digest() + b"\xf0\x10rest"
+    from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
+    from opentimestamps.core.op import OpSHA256
+    from opentimestamps.core.notary import PendingAttestation
+    from opentimestamps.core.serialize import BytesSerializationContext
+
+    stamp = Timestamp(hashlib.sha256(rb).digest())
+    stamp.attestations.add(
+        PendingAttestation("https://calendar.example.invalid")
+    )
+    proof = DetachedTimestampFile(OpSHA256(), stamp)
+    ctx = BytesSerializationContext()
+    proof.serialize(ctx)
+    good = ctx.getbytes()
     r = verify(rb, pub=PUBDOC, ots_bytes=good)
     assert r["timestamp"]["status"] == "COMMITS_OK" and r["verdict"] == "VERIFIED"
+
+
+def test_timestamp_header_only_is_not_valid_proof():
+    import hashlib
+    from opentimestamps.core.timestamp import DetachedTimestampFile
+    from mcp_siu.verify import check_timestamp
+
+    record = b"synthetic record"
+    proof = (
+        DetachedTimestampFile.HEADER_MAGIC
+        + bytes([DetachedTimestampFile.MAJOR_VERSION, 8])
+        + hashlib.sha256(record).digest()
+    )
+
+    for bitcoin in (False, True):
+        state, detail, ok = check_timestamp(record, proof, bitcoin)
+        assert state == "PROOF_INVALID"
+        assert ok is False
