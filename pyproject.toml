@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-siu"
-version = "0.15.0"
+version = "0.16.0"
 description = "Deterministic SIU-style fraud verdicts for mcp-authscan reports"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,6 +22,7 @@ mcp-siu-canary = "mcp_siu.canary:main"
 mcp-siu-ingest = "mcp_siu.ingest:main"
 mcp-siu-certify = "mcp_siu.certify:main"
 mcp-siu-reconcile = "mcp_siu.reconcile:main"
+mcp-siu-casefile = "mcp_siu.casefile:main"
 
 [project.urls]
 Repository = "https://github.com/LHMisme420/mcp-siu"
