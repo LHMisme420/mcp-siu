@@ -52,7 +52,7 @@ def message(surface, ts36, client8):
 
 def challenge(token):
     """(word, expected_answer) for a well-formed token: word = WORDS[first signature byte % 64]."""
-    m = TOKEN_RE.match(token or "")
+    m = TOKEN_RE.fullmatch(token) if isinstance(token, str) else None
     if not m:
         return None
     word = WORDS[_b64(m.group(4))[0] % len(WORDS)]
@@ -74,12 +74,28 @@ def load_public_key(text):
 def verify(token, public_key, returned_at=None, check=None):
     """Deterministic verdict for one token. returned_at: ISO time the token came back.
     check: the answer returned with the token, if any (comprehension challenge)."""
-    m = TOKEN_RE.match(token or "")
+    if returned_at is not None:
+        if not isinstance(returned_at, str):
+            return {"verdict": "MALFORMED", "reason": "invalid return timestamp type"}
+        try:
+            parsed = datetime.fromisoformat(returned_at.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                raise ValueError("timezone required")
+            parsed.timestamp()
+        except (ValueError, OverflowError, OSError):
+            return {"verdict": "MALFORMED", "reason": "invalid return timestamp"}
+
+    m = TOKEN_RE.fullmatch(token) if isinstance(token, str) else None
     if not m:
         return {"verdict": "MALFORMED", "token": token}
     s, ts36, c8, sig = m.groups()
+    try:
+        issued = datetime.fromtimestamp(int(ts36, 36), timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return {"verdict": "MALFORMED", "reason": "invalid issuance timestamp"}
+
     out = {"surface": SURFACES[s], "issued_client": c8,
-           "issued_at": datetime.fromtimestamp(int(ts36, 36), timezone.utc).isoformat(), "token": token}
+           "issued_at": issued.isoformat(), "token": token}
     try:
         public_key.verify(_b64(sig), message(s, ts36, c8))
     except (InvalidSignature, ValueError):
@@ -91,7 +107,7 @@ def verify(token, public_key, returned_at=None, check=None):
     if check is not None:
         got = str(check).strip()
         out["challenge"]["answer"] = got
-        out["challenge"]["correct"] = got.isdigit() and int(got) == expected
+        out["challenge"]["correct"] = got.isascii() and got.isdecimal() and len(got) <= 10 and int(got) == expected
         if out["challenge"]["correct"]:
             out["verdict"] = "VALID_CHALLENGE_COMPLETED"
     if returned_at:

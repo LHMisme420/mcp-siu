@@ -77,9 +77,23 @@ def _verify(obj, keys, role):
 
 
 def _d(x):
+    """Parse a finite, nonnegative monetary value."""
+    # Monetary inputs must be exact decimal strings or JSON integers.
+    # Floats may already have lost precision during JSON decoding.
+    if type(x) not in (str, int):
+        return None
     try:
-        return Decimal(str(x))
-    except (InvalidOperation, TypeError):
+        value = Decimal(str(x))
+        if not value.is_finite() or value < 0:
+            return None
+        # Supported monetary domain: 18 integer digits,
+        # at most 8 fractional digits, nonnegative.
+        if value.as_tuple().exponent < -8:
+            return None
+        if value.adjusted() > 17:
+            return None
+        return value
+    except (InvalidOperation, TypeError, ValueError):
         return None
 
 
@@ -96,8 +110,38 @@ def _load(raw):
 
 
 def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
-    mandates = {m["mandate_id"]: m for m in _load(mandates_raw)}
+    mandates = {}
+    identical_duplicates = set()
+    conflicting_duplicates = set()
+
+    for m in _load(mandates_raw):
+        mid = m["mandate_id"]
+        if mid not in mandates:
+            mandates[mid] = m
+        elif json.dumps(mandates[mid], sort_keys=True) == json.dumps(m, sort_keys=True):
+            identical_duplicates.add(mid)
+        else:
+            conflicting_duplicates.add(mid)
+
+    identical_duplicates -= conflicting_duplicates
+    for mid in conflicting_duplicates:
+        mandates.pop(mid, None)
     execs = _load(executions_raw)
+    submission_order = "NOT_CHECKED"
+
+    if keys is not None:
+        sequences = [e.get("seq") for e in execs]
+        if not sequences:
+            submission_order = "NO_RECEIPTS"
+        elif any(type(seq) is not int or seq < 1 for seq in sequences):
+            submission_order = "INDETERMINATE"
+        elif len(set(sequences)) != len(sequences):
+            submission_order = "DUPLICATE_SEQUENCE"
+        elif sequences != sorted(sequences):
+            submission_order = "REORDERED"
+        else:
+            submission_order = "ORDERED"
+
     if keys is None:
         execs.sort(key=lambda e: (str(e.get("ts")), str(e.get("request_id"))))
     else:
@@ -117,6 +161,13 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
         amt = _d(a.get("amount"))
         rec = {"request_id": e.get("request_id"), "ts": e.get("ts"), "agent": e.get("agent"), "tool": e.get("tool"),
                "mandate_id": mid, "executed": {"amount": a.get("amount"), "currency": a.get("currency"), "payee": a.get("payee")}}
+        if mid in conflicting_duplicates:
+            flag("R23_CONFLICTING_DUPLICATE_MANDATE", "HARD",
+                 "conflicting records share this mandate identifier; authority cannot be established")
+        elif mid in identical_duplicates:
+            flag("R24_DUPLICATE_MANDATE_IDENTICAL", "SOFT",
+                 "identical mandate records were deduplicated")
+
         if m is None:
             flag("R01_NO_MANDATE", "HARD", f"cites mandate {mid!r}, which does not exist" if mid else "cites no mandate")
             rec["authorized"] = None
@@ -127,6 +178,10 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
                 flag("R18_MANDATE_INCOMPLETE", "HARD",
                      f"mandate is missing required field(s) {missing}; authority cannot be confirmed (fail-closed)")
             lim = _d(m.get("max_amount"))
+            if lim is None or not lim.is_finite():
+                flag("R19_INVALID_MANDATE_LIMIT", "HARD",
+                     "mandate spending limit must be finite and nonnegative")
+                lim = None
             rec["authorized"] = {"amount": m.get("max_amount"), "currency": m.get("currency"), "payee": m.get("payee"),
                                  "agent": m.get("agent"), "tool": m.get("tool"), "principal": m.get("principal")}
             if m.get("agent") != e.get("agent"):
@@ -138,15 +193,25 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
             if m.get("currency") and a.get("currency") != m.get("currency"):
                 flag("R05_CURRENCY_MISMATCH", "HARD", f"{a.get('currency')!r} vs authorized {m.get('currency')!r}")
             if amt is None:
-                flag("R06_AMOUNT_UNREADABLE", "HARD", f"amount {a.get('amount')!r} is not a number")
+                flag("R06_AMOUNT_UNREADABLE", "HARD", f"amount {a.get('amount')!r} must be a finite, nonnegative monetary value")
             elif lim is not None and amt > lim:
                 flag("R07_AMOUNT_EXCEEDS_AUTHORITY", "HARD", f"executed {amt} exceeds authorized {lim} by {amt - lim}")
                 rec["discrepancy"] = str(amt - lim)
             t, nb, na = _t(e.get("ts")), _t(m.get("not_before")), _t(m.get("not_after"))
-            if t and ((nb and t < nb) or (na and t > na)):
+            if nb is None or na is None or nb > na:
+                flag("R20_INVALID_AUTHORITY_WINDOW", "HARD",
+                     "mandate authorization window is invalid")
+            if t is None:
+                flag("R21_INVALID_EXECUTION_TIMESTAMP", "HARD",
+                     "execution timestamp cannot be established")
+            if t is not None and nb is not None and na is not None and (t < nb or t > na):
                 flag("R08_OUTSIDE_AUTHORITY_WINDOW", "HARD", f"executed {e.get('ts')}; authority valid {m.get('not_before')} to {m.get('not_after')}")
             used[mid] = used.get(mid, 0) + 1
-            if used[mid] > int(m.get("max_uses", 1)):
+            max_uses = m.get("max_uses", 1)
+            if type(max_uses) is not int or max_uses < 1:
+                flag("R22_INVALID_USAGE_LIMIT", "HARD",
+                     "max_uses must be a positive integer")
+            elif used[mid] > max_uses:
                 flag("R09_AUTHORITY_REUSED", "HARD", f"use {used[mid]} of a mandate allowing {m.get('max_uses', 1)}")
             if amt is not None and lim is not None:
                 spent[mid] = spent.get(mid, Decimal(0)) + amt
@@ -178,6 +243,13 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
                 if mok:  # a verified approver signature is the approval record
                     f[:] = [x for x in f if x["id"] != "R11_APPROVAL_RECORD_MISSING"]
             rec["receipt"] = {"seq": e.get("seq"), "receipt_sha256": prev_hash}
+        if keys is not None and submission_order == "REORDERED":
+            flag("R25_RECEIPT_SUBMISSION_REORDERED", "SOFT",
+                 "receipt submission order differs from logical sequence order")
+        elif keys is not None and submission_order == "INDETERMINATE":
+            flag("R26_RECEIPT_SEQUENCE_INVALID", "HARD",
+                 "submission contains an invalid receipt sequence value")
+
         hard = any(x["kind"] == "HARD" for x in f)
         rec.update(findings=f, intent="UNDETERMINED",
                    disposition="REFER_TO_SIU" if hard else "REVIEW" if f else "RECONCILED",
@@ -186,8 +258,13 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
     if keys is not None:
         auth.update(mandates_verified=sum(1 for v in mver.values() if v[0]), mandates=len(mver),
                     receipts=len(execs), chain="INTACT" if chain_ok else "BROKEN",
+                    submission_order=submission_order,
                     chain_head=prev_hash, chain_length=prev_seq,
                     tail_completeness="NOT_PROVABLE_HERE: compare chain_head with a published or timestamped head")
+    out["mandate_duplicates"] = {
+        "identical": sorted(identical_duplicates),
+        "conflicting": sorted(conflicting_duplicates),
+    }
     out["authentication"] = auth
     ds = [t["disposition"] for t in out["transactions"]]
     out["summary"] = {d: ds.count(d) for d in ("RECONCILED", "REVIEW", "REFER_TO_SIU")}

@@ -78,8 +78,10 @@ def verify(record_bytes, pub=None, ots_bytes=None, do_bitcoin=False):
     prov_ok = s_s.startswith("SIGNED_BY")   # author actually established (not merely UNSIGNED/NOT_CHECKED)
     if failed:
         verdict = "FAILED"        # a layer that was present is wrong
-    elif integ_ok and prov_ok:
-        verdict = "VERIFIED"      # integrity intact and author established (timestamp, if present, also passed)
+    elif integ_ok and prov_ok and (
+        not do_bitcoin or t_s.startswith("ANCHORED:block_")
+    ):
+        verdict = "VERIFIED"
     else:
         verdict = "INCOMPLETE"    # nothing failed, but author not established (unsigned or no --pub)
     return {
