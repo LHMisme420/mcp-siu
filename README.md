@@ -163,7 +163,9 @@ acted (a human, a script or an AI agent).
   `r` `/README.md`, `s` `/openapi.json`, `t` LLM API discovery (`/v1/models`, `/api/tags`), `u` the
   auth error on LLM completion endpoints (no completion is ever served), `v` a git remote credential
   in `/.git/config`. Keys and credentials in `m`, `q` and `v` only work against the honeypot itself:
-  presenting one later, from any client, is a hit.
+  presenting one later, from any client, is a hit. Agent discovery adds `w` the A2A agent card
+  (`/.well-known/agent-card.json`, `/.well-known/agent.json`), `x` MCP discovery (`/.well-known/mcp.json`)
+  and `y` `/llms-full.txt`: files AI agents fetch, unlike scanners.
 
 **Published key:** `keys/vata-honeypot-canary-v1.pub.json` is the public key of the VATA MCP honeypot. Tokens it issues verify against it.
 

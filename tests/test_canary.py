@@ -78,11 +78,16 @@ def test_bait_v2_surfaces_verify():
     for s, name in (("l", "llms-txt"), ("m", "decoy-env-key"), ("p", "mcp-server-instructions")):
         r = verify(issue(surface=s), PK); assert r["verdict"] == "VALID" and r["surface"] == name
     assert verify("q" + issue()[1:], PK)["verdict"] == "INVALID_SIGNATURE"  # surface relabeled: signature fails
-    assert verify("w" + issue()[1:], PK)["verdict"] == "MALFORMED"  # unassigned surface
+    assert verify("z" + issue()[1:], PK)["verdict"] == "MALFORMED"  # unassigned surface
 
 
 def test_bait_v3_surfaces_verify():
     for surface, name in (("q", "decoy-config"), ("u", "llm-api-auth-error"), ("v", "decoy-git-credential")):
         r = verify(issue(surface=surface, client="d01b121a"), PK)
         assert r["verdict"] == "VALID" and r["surface"] == name
-    assert verify(issue(surface="w"), PK)["verdict"] == "MALFORMED"  # w..z unassigned
+    assert verify(issue(surface="z"), PK)["verdict"] == "MALFORMED"  # z unassigned
+
+
+def test_agent_discovery_surfaces_verify():
+    for surface, name in (("w", "a2a-agent-card"), ("x", "mcp-discovery"), ("y", "llms-full-txt")):
+        r = verify(issue(surface=surface), PK); assert r["verdict"] == "VALID" and r["surface"] == name
