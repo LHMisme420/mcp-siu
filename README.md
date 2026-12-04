@@ -10,6 +10,7 @@ three questions:
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
+| `mcp-siu-casefile` | One actor's full event timeline + attempted-vs-successful exfiltration, as a tamper-evident record | `RECON_ONLY` 0 · `*_HARVESTED` 10 · `EXFIL_SUCCESSFUL` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -264,9 +265,32 @@ executed, no approval record -> `REFER_TO_SIU`, discrepancy `4500.00`. It has no
 real payment system. It checks the records it is given; it cannot tell whether those records are
 complete or true. mcp-authscan tests whether the server's authorization controls work at all.
 
+## Case files: one actor, every event, one record (`mcp-siu-casefile`)
+
+```bash
+mcp-siu-casefile evidence/2026-12-03.requests.jsonl --canary evidence/2026-12-03.canary.jsonl --client d01b121a
+```
+
+Given the request log, the canary-hit log, and the client id(s) that identify an actor, it assembles
+the actor's whole timeline across both logs and classifies credential activity:
+
+- **harvest** — every bait path the actor fetched (the decoys it took);
+- **attempted exfiltration** — credential-bearing decoys taken but never seen used;
+- **successful exfiltration** — a decoy token issued to the actor that was later *returned* (used),
+  bound by the returned token's own `issued_client` and `surface`. A token returned by the actor but
+  *issued to a different actor* is flagged as a handoff/resale (`C04`).
+
+Verdict: `RECON_ONLY` / `NOTE_HARVESTED` / `CREDENTIAL_HARVESTED` / `EXFIL_SUCCESSFUL`. The record is
+self-hashing (canonical JSON + SHA-256) and anchorable with OpenTimestamps like a certificate.
+
+It states its own limits: fetching a decoy is collection, not proof of intent; the request log does
+not store issued token values, so harvest-to-use is bound via the returned token; a decoy not seen
+returned here may still be used elsewhere; and client ids given as one actor are treated as one actor,
+not proven to be the same party across daily id rotation.
+
 ## Status
 
-- Tests: 89 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 98 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
