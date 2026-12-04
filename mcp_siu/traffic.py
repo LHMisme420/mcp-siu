@@ -15,7 +15,7 @@ from datetime import datetime
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.7.0"
+RULESET_VERSION = "traffic-0.8.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -121,6 +121,22 @@ AI_INFERENCE = ("/api/tags", "/ollama/api/tags", "/v1/models", "/api/models", "/
 COMPLETION_POST = ("/api/chat/completions", "/v1/chat/completions", "/v1/completions", "/api/generate", "/api/chat")
 
 
+# Paths that have no legitimate reason to be requested from a server: fetching one is credential
+# harvesting (EMERALDWHALE-style), even once. Last path segment match so subdir copies count
+# (/deploy/.env, /var/www/.env), plus exposed git metadata.
+CRED_SEGMENTS = (".env", ".env.production", ".env.local", ".env.save", ".env.bak", ".env.dev")
+def _cred_file(p):
+    seg = p.rsplit("/", 1)[-1]
+    return seg in CRED_SEGMENTS or p.endswith("/.git/config") or p == "/.git/config" \
+        or p.endswith("/.git/HEAD") or p == "/.git/HEAD"
+
+
+def t13_credential_file_access(rs, ctx):
+    hit = sorted({_path(r) for r in rs if _cred_file(_path(r))})
+    if hit:
+        return f"fetched never-legitimate credential path(s): {hit}"
+
+
 def t12_ai_inference_probe(rs, ctx):
     hit = sorted({_path(r) for r in rs if _path(r) in AI_INFERENCE})
     tried = [r for r in rs if r.get("method") == "POST" and _path(r) in COMPLETION_POST]
@@ -142,6 +158,7 @@ INDICATORS = [
     ("T10_SENSITIVE_FILE_SWEEP", "SOFT", 40, t10_sensitive_sweep),
     ("T11_AI_CONFIG_RECON", "SOFT", 40, t11_ai_config_recon),
     ("T12_AI_INFERENCE_PROBE", "SOFT", 40, t12_ai_inference_probe),
+    ("T13_CREDENTIAL_FILE_ACCESS", "SOFT", 40, t13_credential_file_access),
 ]
 
 
@@ -257,7 +274,15 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
         except Exception:
             out.update(verdict="INDETERMINATE", reason=f"line {n} is not a request record")
             return out
+        h = r.get("headers")
+        if isinstance(h, str):
+            try:
+                r["headers"] = json.loads(h)
+            except ValueError:
+                r["headers"] = {}
         r.setdefault("headers", {})
+        if not isinstance(r["headers"], dict):
+            r["headers"] = {}
         sessions[str(r.get("client", "session"))].append(r)
     ctx = {"allowed_origins": set(allowed_origins), "mcp_path": mcp_path}
     recs = [r for s in sessions.values() for r in s]
