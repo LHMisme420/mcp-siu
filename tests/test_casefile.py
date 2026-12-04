@@ -42,7 +42,7 @@ def test_handoff_foreign_credential_flagged():
     cf = build(R(req("eeee5555", "2026-12-04T06:00:00Z", "/")), hits, ["eeee5555"])
     assert cf["verdict"] == "DECOY_RETURNED"
     c04 = [f for f in cf["findings"] if f["id"] == "C04_USED_DECOY_CREDENTIAL"][0]
-    assert "DIFFERENT actor" in c04["detail"]
+    assert "nonmatching issuance identifiers" in c04["detail"]
 
 def test_multi_id_actor_and_headers_as_string():
     # client ids rotate; investigator passes both. headers arrive as a JSON string (export format).

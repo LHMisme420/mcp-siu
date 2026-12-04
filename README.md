@@ -249,7 +249,9 @@ Unsigned records can be edited by whoever holds them. With `--keys`, the records
 |---|---|---|
 | R12 | HARD | mandate signature missing, unknown key, wrong role, or does not verify (e.g. limit raised after signing) |
 | R14 | HARD | execution receipt signature missing or does not verify (e.g. amount edited after the fact) |
-| R15 | HARD | receipt hash chain broken: a receipt deleted, inserted or reordered (`seq`, `prev`) |
+| R15 | HARD | logical receipt hash chain broken: sequence gap, duplicate sequence or preceding hash mismatch (`seq`, `prev`) |
+| R25 | SOFT | submitted receipt order differs from logical sequence order |
+| R26 | HARD | invalid receipt sequence value in submission |
 | R16 | HARD | receipt does not bind the SHA-256 of the mandate presented (authority swapped) |
 | R17 | SOFT | one key signed both the authority and its execution (separation of duties) |
 
@@ -382,3 +384,82 @@ Built by Leroy H. Mason (VATA) with Claude (Anthropic) as a coding assistant. Ev
 this README is backed by a test in `tests/` or by the fixtures in `fixtures/`.
 
 Receipts over promises.
+
+### Ingestion privacy hardening (v0.22.0)
+
+Newly converted nginx and Cloudflare records use a header
+allowlist. Authorization presence is retained without its
+credential value. Cookies, referrers, API-key headers and
+other non-allowlisted headers are removed. Query strings
+and URL fragments are removed or redacted.
+
+Prefer `--salt-file` with a private, user-owned regular
+file on POSIX systems. Legacy `--salt` remains supported
+but warns about command-line secret exposure.
+
+Client identifiers are pseudonymized, not anonymized.
+Retained request paths, origins and User-Agent values
+may still contain sensitive information. Review output
+before external disclosure. Historical evidence is unchanged.
+
+
+## v0.22.0 — Adversarial Evidence Hardening
+
+This release addresses twelve findings from a targeted security
+and evidence-integrity review of v0.21.0.
+
+| ID | Remediation |
+|---|---|
+| A01 | Require confirmed Bitcoin anchoring when explicitly requested |
+| A02 | Bind casefile relationships to authenticated token claims |
+| A03 | Disclose ambiguous client identifier relationships |
+| A04 | Validate signature algorithm and signed-content digest |
+| A05 | Protect private key creation against accidental overwrite |
+| A06 | Remove unsupported identity and transfer attribution |
+| A07 | Reject malformed mandate limits and authority windows |
+| A08 | Reject invalid, negative and imprecise monetary inputs |
+| A09 | Detect duplicate and conflicting mandates |
+| A10 | Distinguish logical receipt chains from submission order |
+| A11 | Redact sensitive ingestion fields and support protected salt files |
+| A12 | Reject malformed canary and casefile evidence explicitly |
+
+### Monetary input contract
+
+Monetary amounts must be decimal strings or JSON integers.
+JSON floating-point values, negative amounts and non-finite
+values are rejected. Supported precision is at most 18 integer
+digits and eight fractional digits. Negative amounts are not
+interpreted as refunds or credits.
+
+### Evidence coverage
+
+Casefiles disclose malformed-record exclusions, source line
+numbers, accepted-record counts and original input hashes.
+
+Incomplete evidence cannot justify a favorable reconnaissance
+or no-activity verdict. Supported positive findings are retained
+with explicit coverage limitations. INDETERMINATE returns exit 30.
+
+Coverage completeness describes acceptance of supplied records,
+not completeness of real-world collection or independent
+authentication of every observation.
+
+Request and canary timestamps require explicit timezones.
+Operator-recorded validity flags remain operator assertions
+unless independently supported by token signature verification.
+
+### Validation receipt
+
+- Previous baseline: 131 passing tests.
+- Local release-candidate suite: 300 passing tests.
+- Additional passing tests: 169.
+- Skipped: 10.
+- Expected failures: 1.
+- Unexpected failures: 0.
+- Targeted A12 acceptance gate: exit 0.
+
+These results establish tested behavior within the reviewed
+scope. They do not constitute independent security certification.
+
+No production honeypot configuration or historical evidence
+was modified during this remediation.

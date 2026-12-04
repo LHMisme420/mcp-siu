@@ -72,6 +72,10 @@ def verify_record(record, trusted_keys):
     if sg.get("public_key") != trusted:
         return False, kid, "inline public_key does not match the trusted key for this key_id"
     body = canon(_unsigned(record))
+    if sg.get("alg") != ALG:
+        return False, kid, "missing or unsupported signature algorithm"
+    if sg.get("signed_sha256") != sha(body):
+        return False, kid, "signature does not verify: signed_sha256 does not match canonical record content"
     try:
         Ed25519PublicKey.from_public_bytes(_b64d(trusted)).verify(_b64d(sg["sig"]), body)
     except Exception:
@@ -93,11 +97,43 @@ def main():
     a = ap.parse_args()
 
     if a.cmd == "keygen":
-        priv, pub = gen_keypair()
-        open(a.out + ".key", "w").write(priv + "\n")
         import os
-        os.chmod(a.out + ".key", 0o600)
-        json.dump({"key_id": a.key_id, "alg": ALG, "public_key": pub}, open(a.out + ".pub.json", "w"), indent=2)
+        priv, pub = gen_keypair()
+        private_path = a.out + ".key"
+        public_path = a.out + ".pub.json"
+        created = []
+
+        def write_exclusive(path, content, mode):
+            fd = os.open(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                mode,
+            )
+            created.append(path)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+
+        try:
+            write_exclusive(private_path, priv + "\n", 0o600)
+            write_exclusive(
+                public_path,
+                json.dumps({
+                    "key_id": a.key_id,
+                    "alg": ALG,
+                    "public_key": pub,
+                }, indent=2) + "\n",
+                0o644,
+            )
+        except OSError as exc:
+            for path in reversed(created):
+                try:
+                    os.unlink(path)
+                except OSError as cleanup_error:
+                    print(f"keygen cleanup failed: {cleanup_error}", file=sys.stderr)
+            print(f"keygen refused: {exc}", file=sys.stderr)
+            return 20
         print(f"wrote {a.out}.key (private, keep secret) and {a.out}.pub.json (publish); key_id={a.key_id}")
         return 0
     if a.cmd == "sign":

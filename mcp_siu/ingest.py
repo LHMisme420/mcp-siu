@@ -66,6 +66,50 @@ def parse_cloudflare(line):
 PARSERS = {"nginx": parse_nginx, "cloudflare": parse_cloudflare}
 
 
+def _sanitize_record(rec):
+    """Minimize sensitive values while preserving detection metadata."""
+    from urllib.parse import urlsplit
+
+    headers = {}
+    for key, value in (rec.get("headers") or {}).items():
+        name = key.lower()
+        if name == "authorization":
+            if value:
+                headers[name] = "[REDACTED]"
+        elif name == "user-agent" and isinstance(value, str):
+            headers[name] = value
+        elif name == "origin" and isinstance(value, str):
+            try:
+                origin = urlsplit(value)
+                if value == "null":
+                    headers[name] = value
+                elif (
+                    origin.scheme in ("http", "https")
+                    and origin.hostname
+                    and origin.username is None
+                    and origin.password is None
+                    and not origin.path
+                    and not origin.query
+                    and not origin.fragment
+                ):
+                    headers[name] = value
+                else:
+                    headers[name] = "[INVALID_ORIGIN]"
+            except ValueError:
+                headers[name] = "[INVALID_ORIGIN]"
+
+    rec["headers"] = headers
+
+    path = rec.get("path")
+    if isinstance(path, str):
+        path = path.split("#", 1)[0]
+        if "?" in path:
+            path = path.split("?", 1)[0] + "?[REDACTED]"
+        rec["path"] = path
+
+    return rec
+
+
 def convert(lines, fmt, salt=None, per_day=False):
     """Yield request records; return (records, skipped_line_numbers). Deterministic for fixed salt."""
     parse, out, skipped = PARSERS[fmt], [], []
@@ -82,18 +126,63 @@ def convert(lines, fmt, salt=None, per_day=False):
             continue
         ip, rec = r
         rec["client"] = _client(ip, rec["ts"], salt, per_day)
-        out.append(rec)
+        out.append(_sanitize_record(rec))
     return out, skipped
+
+
+def _read_salt_file(path):
+    """Read a private salt file without following symbolic links."""
+    import os
+    import stat
+
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("salt file must be a regular file")
+        if info.st_uid != os.getuid():
+            raise ValueError("salt file must be owned by the current user")
+        if info.st_mode & 0o077:
+            raise ValueError("salt file permissions must be private")
+
+        raw = bytearray()
+        while len(raw) < 4097:
+            chunk = os.read(fd, 4097 - len(raw))
+            if not chunk:
+                break
+            raw.extend(chunk)
+
+        if len(raw) > 4096:
+            raise ValueError("salt file exceeds maximum size")
+
+        salt = raw.decode("utf-8").rstrip("\r\n")
+        if not salt.strip():
+            raise ValueError("salt file must not be empty")
+        return salt
+    finally:
+        os.close(fd)
+
 
 
 def main():
     ap = argparse.ArgumentParser(prog="mcp-siu-ingest", description="Convert web-server logs to mcp-siu-traffic input (no raw IPs).")
     ap.add_argument("log", help="log file, or - for stdin")
     ap.add_argument("--format", required=True, choices=sorted(PARSERS))
-    ap.add_argument("--salt", help="secret for HMAC client ids (required unless --unsalted)")
+    secrets = ap.add_mutually_exclusive_group()
+    secrets.add_argument("--salt", help="legacy command-line secret; prefer --salt-file")
+    secrets.add_argument("--salt-file", help="private file containing the HMAC secret")
     ap.add_argument("--unsalted", action="store_true", help="allow plain SHA-256(ip) ids (reversible; not for sharing)")
     ap.add_argument("--per-day", action="store_true", help="rotate client ids per UTC day")
     a = ap.parse_args()
+    if a.unsalted and (a.salt is not None or a.salt_file is not None):
+        ap.error("--unsalted cannot be combined with a salt")
+    if a.salt_file is not None:
+        try:
+            a.salt = _read_salt_file(a.salt_file)
+        except (OSError, ValueError) as exc:
+            ap.error(f"cannot read salt file: {exc}")
+    elif a.salt:
+        print("mcp-siu-ingest: prefer --salt-file; command-line secrets may be exposed", file=sys.stderr)
     if not a.salt and not a.unsalted:
         ap.error("--salt is required (or pass --unsalted to accept reversible SHA-256 client ids)")
     if not a.salt:
