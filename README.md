@@ -305,7 +305,7 @@ mcp-siu-opsign verify casefile.signed.json --pub operator.pub.json
 The signature is Ed25519 over the record's canonical JSON (excluding the signature block), so it also
 commits to the record's own `*_sha256`. Anyone with the published public key can confirm the record
 came from the operator and is unchanged; altering any field, including the self-hash, fails verification.
-The private key never appears in the record (detached signature). This is provenance on top of the
+The private key never appears in the record (detached signature). The public key's SHA-256 fingerprint (`c672b77717a8262066911db1d3f42dc20a1969eb63bb96917aad3da59f4ce2d6`) is published independently at ORCID 0009-0002-3115-534X; verifiers should confirm `keys/operator.pub.json` matches it before trusting a signature. This is provenance on top of the
 existing integrity hash and OpenTimestamps anchoring: *who* (signature), *unaltered* (hash), *before when* (OTS).
 
 ## One-command verification (`mcp-siu-verify`)
