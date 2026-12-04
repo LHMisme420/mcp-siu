@@ -428,7 +428,12 @@ and evidence-integrity review of v0.21.0.
 Monetary amounts must be decimal strings or JSON integers.
 JSON floating-point values, negative amounts and non-finite
 values are rejected. Supported precision is at most 18 integer
-digits and eight fractional digits. Negative amounts are not
+digits and eight fractional digits. Replaying an older execution
+log that stored amounts as JSON floats will surface
+`R06_AMOUNT_UNREADABLE` (or `R19_INVALID_MANDATE_LIMIT` for a
+mandate limit): this is the expected fail-closed result of the
+contract above, not evidence of tampering or corruption. Re-export
+such logs with string or integer amounts. Negative amounts are not
 interpreted as refunds or credits.
 
 ### Evidence coverage

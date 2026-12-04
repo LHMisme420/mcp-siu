@@ -123,3 +123,9 @@ def test_contradictions_preserved_as_excluded_evidence(signed_hit):
     }
     assert cf["delivery_stages"]["token_returned"] == []
     assert cf["decoy_activity"]["issued_to_actor_and_returned"] == []
+    # The exclusion is covered by the self-hash, so a dropped contradiction cannot go untraced.
+    from mcp_siu.casefile import canon
+    from mcp_siu.certify import sha
+    body = {k: v for k, v in cf.items() if k != "casefile_sha256"}
+    assert cf["casefile_sha256"] == sha(canon(body))
+    assert body["evidence_exclusions"] == excluded
