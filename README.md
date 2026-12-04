@@ -88,7 +88,7 @@ behavior and never at User-Agent, which anyone can set.
 | T10 | SOFT 40 | sweep of 3+ secret or backup files (`.env`, `.ssh/*`, `*.sql`, `terraform.tfstate`…) |
 | T11 | SOFT 40 | AI-agent config or instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.mcp.json`…) |
 | T12 | SOFT 40 | AI inference endpoints (Ollama `/api/tags`, OpenAI-compatible `/v1/models`, Open WebUI, Gradio, ComfyUI): 2+ paths, or any POST to a completion path (LLMjacking liveness check) |
-| T13 | SOFT 40 | Fetch of a never-legitimate credential path (`/.git/config`, `/.env` and subdir/variant copies, exposed `.git` metadata) — flags a single fetch, not just a sweep |
+| T13 | SOFT 40 | Fetch of a high-risk credential path (`/.git/config`, `/.env` and subdir/variant copies, exposed `.git` metadata) — flags a single fetch, not just a sweep |
 
 HARD gives `ATTACK_PATTERN_OBSERVED`; 40+ points gives `PROBED`. **A verdict describes
 request behavior, not intent:** authorized researchers and scanners produce the same patterns.
