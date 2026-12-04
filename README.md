@@ -158,7 +158,12 @@ acted (a human, a script or an AI agent).
 - Surfaces: `a`–`f` are MCP/OAuth protocol responses; `g`–`k` are decoy `CLAUDE.md`,
   `AGENTS.md`, `copilot-instructions.md`, `.cursorrules` and `.mcp.json`; bait v2 adds `l` `/llms.txt`,
   `m` a decoy `.env` API key (a honeytoken: using it as a credential is a hit), `n` MCP tool descriptions,
-  `o` MCP tool results and `p` MCP server `instructions`.
+  `o` MCP tool results and `p` MCP server `instructions`. Bait v3 serves paths that real visitors
+  requested and got 404 for: `q` config files (`/config.json`, `/api/config`, `/config.js`, `/js/env.js`),
+  `r` `/README.md`, `s` `/openapi.json`, `t` LLM API discovery (`/v1/models`, `/api/tags`), `u` the
+  auth error on LLM completion endpoints (no completion is ever served), `v` a git remote credential
+  in `/.git/config`. Keys and credentials in `m`, `q` and `v` only work against the honeypot itself:
+  presenting one later, from any client, is a hit.
 
 **Published key:** `keys/vata-honeypot-canary-v1.pub.json` is the public key of the VATA MCP honeypot. Tokens it issues verify against it.
 
@@ -259,7 +264,7 @@ complete or true. mcp-authscan tests whether the server's authorization controls
 
 ## Status
 
-- Tests: 88 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
+- Tests: 89 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
   (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` checks a proof belongs to its manifest. Bitcoin attestation is checked
