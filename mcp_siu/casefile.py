@@ -7,7 +7,8 @@ SUCCESSFUL (a decoy token issued to the actor was later returned), and emits a s
 
 What it is:
   - cross-event correlation across the two logs for a named actor;
-  - attempted-vs-successful exfiltration classification, bound by the returned token's own
+  - harvest-vs-return classification (a decoy taken vs a decoy token later returned/acted on),
+    bound by the returned token's own
     issued_client + surface fields (the request log does not store issued token values);
   - a tamper-evident record (canonical JSON + SHA-256), anchorable with OpenTimestamps like a certificate.
 
@@ -85,7 +86,8 @@ def build(requests_raw: bytes, canary_raw: bytes, client_ids):
         else:
             recon += 1
 
-    # Successful exfiltration: a decoy token returned. Bind by the hit's own issued_client / hit_client.
+    # A decoy token returned = the decoy was read and acted on (note) or a credential was replayed.
+    # Bind by the hit's own issued_client / hit_client. "Returned" is not asserted to be data exfiltration.
     issued_to_actor, used_by_actor = [], []
     for h in hits:
         if not h.get("valid"):
@@ -117,7 +119,7 @@ def build(requests_raw: bytes, canary_raw: bytes, client_ids):
                          "detail": f"fetched {len(harvest)} agent-note decoy(s); no token returned"})
 
     if used_by_actor or issued_to_actor:
-        verdict = "EXFIL_SUCCESSFUL"
+        verdict = "DECOY_RETURNED"
     elif cred_harvest:
         verdict = "CREDENTIAL_HARVESTED"
     elif harvest:
@@ -141,10 +143,10 @@ def build(requests_raw: bytes, canary_raw: bytes, client_ids):
             "countries": countries, "asns": asns, "user_agents": uas,
         },
         "harvest": harvest,
-        "exfiltration": {
-            "attempted": [{"ts": h["ts"], "path": h["path"]} for h in harvest if h["credential_bearing"]],
-            "successful_issued_to_actor": issued_to_actor,
-            "successful_used_by_actor": used_by_actor,
+        "decoy_activity": {
+            "credentials_harvested": [{"ts": h["ts"], "path": h["path"]} for h in harvest if h["credential_bearing"]],
+            "issued_to_actor_and_returned": issued_to_actor,
+            "returned_by_actor": used_by_actor,
         },
         "findings": findings,
         "verdict": verdict,
@@ -172,7 +174,7 @@ def main():
                a.client)
     print(json.dumps(cf, indent=2, sort_keys=True, ensure_ascii=False))
     return {"NO_ACTIVITY": 30, "RECON_ONLY": 0, "NOTE_HARVESTED": 10,
-            "CREDENTIAL_HARVESTED": 10, "EXFIL_SUCCESSFUL": 20}[cf["verdict"]]
+            "CREDENTIAL_HARVESTED": 10, "DECOY_RETURNED": 20}[cf["verdict"]]
 
 
 if __name__ == "__main__":

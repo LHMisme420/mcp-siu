@@ -1,4 +1,4 @@
-"""Case-file assembly and attempted-vs-successful exfiltration classification. Synthetic events."""
+"""Case-file assembly and harvest-vs-return decoy classification. Synthetic events."""
 import json, hashlib
 from mcp_siu.casefile import build, VERSION
 
@@ -24,23 +24,23 @@ def test_note_vs_credential_harvest():
     cred = build(R(req("cccc3333", "2026-12-04T10:00:00Z", "/.git/config"),
                    req("cccc3333", "2026-12-04T10:00:01Z", "/.env")), b"", ["cccc3333"])
     assert cred["verdict"] == "CREDENTIAL_HARVESTED"
-    assert [e["path"] for e in cred["exfiltration"]["attempted"]] == ["/.git/config", "/.env"]
+    assert [e["path"] for e in cred["decoy_activity"]["credentials_harvested"]] == ["/.git/config", "/.env"]
     assert "C02_CREDENTIAL_HARVESTED" in [f["id"] for f in cred["findings"]]
 
 def test_harvest_then_used_is_successful():
     reqs = R(req("dddd4444", "2026-12-04T02:04:00Z", "/.git/config"))
     hits = R(hit("dddd4444", "dddd4444", "2026-12-04T05:00:00Z"))  # issued to and used by same actor
     cf = build(reqs, hits, ["dddd4444"])
-    assert cf["verdict"] == "EXFIL_SUCCESSFUL"
+    assert cf["verdict"] == "DECOY_RETURNED"
     ids = [f["id"] for f in cf["findings"]]
     assert "C03_HARVEST_WAS_USED" in ids and "C04_USED_DECOY_CREDENTIAL" in ids
-    assert len(cf["exfiltration"]["successful_used_by_actor"]) == 1
+    assert len(cf["decoy_activity"]["returned_by_actor"]) == 1
 
 def test_handoff_foreign_credential_flagged():
     # actor E returned a token that was issued to a DIFFERENT actor (resale/handoff)
     hits = R(hit("victimAAA", "eeee5555", "2026-12-04T06:00:00Z"))
     cf = build(R(req("eeee5555", "2026-12-04T06:00:00Z", "/")), hits, ["eeee5555"])
-    assert cf["verdict"] == "EXFIL_SUCCESSFUL"
+    assert cf["verdict"] == "DECOY_RETURNED"
     c04 = [f for f in cf["findings"] if f["id"] == "C04_USED_DECOY_CREDENTIAL"][0]
     assert "DIFFERENT actor" in c04["detail"]
 
@@ -56,7 +56,7 @@ def test_prefix_match_and_invalid_hit_ignored():
     reqs = R(req("abcd1234ffff0000", "2026-12-04T10:00:00Z", "/.git/config"))
     hits = R(hit("abcd1234", "abcd1234", "2026-12-04T11:00:00Z", valid=0))  # forged/invalid: not counted
     cf = build(reqs, hits, ["abcd1234"])
-    assert cf["verdict"] == "CREDENTIAL_HARVESTED" and cf["exfiltration"]["successful_used_by_actor"] == []
+    assert cf["verdict"] == "CREDENTIAL_HARVESTED" and cf["decoy_activity"]["returned_by_actor"] == []
 
 def test_deterministic_and_self_hashing():
     reqs = R(req("9999aaaa", "2026-12-04T10:00:00Z", "/.git/config"))

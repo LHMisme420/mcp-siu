@@ -12,6 +12,7 @@ three questions:
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
 | `mcp-siu-casefile` | One actor's full event timeline + attempted-vs-successful exfiltration, as a tamper-evident record | `RECON_ONLY` 0 · `*_HARVESTED` 10 · `EXFIL_SUCCESSFUL` 20 |
 | `mcp-siu-opsign` | Operator Ed25519 signature over any record (certificate, case file, manifest): keygen / sign / verify | signature `VALID` 0 · `INVALID` 20 |
+| `mcp-siu-verify` | One command to check a record's every layer: integrity (self-hash), provenance (operator signature), timestamp (OTS + Bitcoin) | `VERIFIED` 0 · `FAILED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -306,6 +307,22 @@ commits to the record's own `*_sha256`. Anyone with the published public key can
 came from the operator and is unchanged; altering any field, including the self-hash, fails verification.
 The private key never appears in the record (detached signature). This is provenance on top of the
 existing integrity hash and OpenTimestamps anchoring: *who* (signature), *unaltered* (hash), *before when* (OTS).
+
+## One-command verification (`mcp-siu-verify`)
+
+```bash
+mcp-siu-verify casefile.signed.json --pub keys/operator.pub.json --ots casefile.signed.json.ots --bitcoin
+```
+
+Checks every layer a record carries and reports `VERIFIED` only if none fails:
+- **integrity** - the self-hash still matches the canonical content (any altered field fails);
+- **provenance** - the operator signature verifies against the trusted public key (who produced it);
+- **timestamp** - the OpenTimestamps proof was made for this record, and with `--bitcoin` its attestation
+  is confirmed against a public block explorer (existed by block N). A layer that is absent is reported,
+  not treated as a failure; a layer that is present and wrong fails the whole check.
+
+Terminology note: a returned canary is reported as `DECOY_RETURNED` (the decoy was read and acted on, or
+a credential replayed), not "exfiltration" - the case file does not assert that data left a victim.
 
 ## Status
 
