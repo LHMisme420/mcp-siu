@@ -267,33 +267,102 @@ def campaigns(sessions, out, gap=WAVE_GAP_S):
 def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
     out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}, "actors": [], "campaigns": []}
     sessions = defaultdict(list)
-    for n, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+    for n, line in enumerate(raw.splitlines(), 1):
         if not line.strip():
             continue
         try:
-            r = json.loads(line); assert isinstance(r, dict) and "path" in r
-        except Exception:
-            out.update(verdict="INDETERMINATE", reason=f"line {n} is not a request record")
+            r = json.loads(line.decode("utf-8"))
+
+            if not isinstance(r, dict):
+                raise ValueError("record must be an object")
+
+            if not isinstance(r.get("path"), str):
+                raise ValueError("path must be a string")
+
+            urlparse(r["path"])
+
+            h = r.get("headers", {})
+            if isinstance(h, str):
+                h = json.loads(h)
+
+            if not isinstance(h, dict):
+                raise ValueError("headers must be an object")
+
+            if any(not isinstance(v, str) for v in h.values()):
+                raise ValueError("header values must be strings")
+
+            if "method" in r and not isinstance(r["method"], str):
+                raise ValueError("method must be a string")
+
+            if r.get("body") is not None and not isinstance(r["body"], str):
+                raise ValueError("body must be a string")
+
+            r["headers"] = {k.lower(): v for k, v in h.items()}
+
+        except (ValueError, TypeError, UnicodeError, RecursionError):
+            out.update(
+                verdict="INDETERMINATE",
+                reason=f"line {n} is not a valid request record",
+                coverage={"complete": False},
+            )
             return out
-        h = r.get("headers")
-        if isinstance(h, str):
-            try:
-                r["headers"] = json.loads(h)
-            except ValueError:
-                r["headers"] = {}
-        r.setdefault("headers", {})
-        if not isinstance(r["headers"], dict):
-            r["headers"] = {}
+
         sessions[str(r.get("client", "session"))].append(r)
     ctx = {"allowed_origins": set(allowed_origins), "mcp_path": mcp_path}
     recs = [r for s in sessions.values() for r in s]
-    missing = []
-    if recs and not any(r.get("body") for r in recs):
-        missing.append(("request_bodies", ["T01_PASSWORD_GRANT", "T02_BOGUS_GRANT_TYPE", "T03_CODE_WITHOUT_PKCE", "T07_UNAUTH_ENUMERATION"]))
-    if recs and not any("origin" in {k.lower() for k in r["headers"]} for r in recs):
-        missing.append(("origin_header", ["T05_FOREIGN_ORIGIN"]))
-    out["coverage"] = {"complete": not missing,
-                       "absent": {name: {"indicators_not_evaluable": ids} for name, ids in missing}}
+    absent = {}
+    partial = {}
+    availability = {}
+
+    dimensions = [
+        (
+            "request_bodies",
+            ["T01_PASSWORD_GRANT", "T02_BOGUS_GRANT_TYPE",
+             "T03_CODE_WITHOUT_PKCE", "T07_UNAUTH_ENUMERATION"],
+            lambda r: bool(r.get("body")),
+        ),
+        (
+            "origin_header",
+            ["T05_FOREIGN_ORIGIN"],
+            lambda r: bool(r["headers"].get("origin")),
+        ),
+    ]
+
+    for name, indicators, observed in dimensions:
+        available = sum(1 for r in recs if observed(r))
+        total = len(recs)
+
+        status = (
+            "UNAVAILABLE" if available == 0
+            else "PARTIAL" if available < total
+            else "COMPLETE"
+        )
+
+        detail = {
+            "status": status,
+            "available_records": available,
+            "total_records": total,
+        }
+        availability[name] = detail
+
+        if status == "UNAVAILABLE":
+            absent[name] = {
+                **detail,
+                "indicators_not_evaluable": indicators,
+            }
+        elif status == "PARTIAL":
+            partial[name] = {
+                **detail,
+                "indicators_with_limited_coverage": indicators,
+            }
+
+    out["coverage"] = {
+        "complete": bool(recs) and not absent and not partial,
+        "absent": absent,
+        "partial": partial,
+        "availability": availability,
+        "basis": "observed field availability, not detection accuracy",
+    }
     rank = {"CLEAN": 0, "PROBED": 1, "ATTACK_PATTERN_OBSERVED": 2}
     worst = "CLEAN"
     for sid in sorted(sessions):
