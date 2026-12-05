@@ -9,7 +9,7 @@
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
-| `mcp-siu-casefile` | Actor timeline, delivery stages, candidate relationships and tamper-evident custody | `NO_ACTIVITY` / `RECON_ONLY` 0 · `*_BAIT_REQUESTED` 10 · `DECOY_RETURNED` 20 · `INDETERMINATE` 30 |
+| `mcp-siu-casefile` | Actor timeline, delivery stages, candidate relationships and tamper-evident custody | `RECON_ONLY` 0 · `NO_ACTIVITY` 30 · `*_BAIT_REQUESTED` 10 · `DECOY_RETURNED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-opsign` | Operator Ed25519 signature over any record (certificate, case file, manifest): keygen / sign / verify | signature `VALID` 0 · `INVALID` 20 |
 | `mcp-siu-verify` | One command to check a record's every layer: integrity (self-hash), provenance (operator signature), timestamp (OTS + Bitcoin) | `VERIFIED` 0 · `INCOMPLETE` 10 · `FAILED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
@@ -475,3 +475,32 @@ scope. They do not constitute independent security certification.
 
 No production honeypot configuration or historical evidence
 was modified during this remediation.
+
+
+## v0.22.2 — Final evidence hardening
+
+Seven findings from the December 4, 2026 follow-up static
+review were addressed:
+
+| ID | Remediation |
+|---|---|
+| F01 | Corrected casefile NO_ACTIVITY exit-code documentation |
+| F02 | Explicit reconciliation signature algorithm validation |
+| F03 | Structured malformed-record exclusions and conservative dispositions |
+| F04 | Complete, partial and unavailable traffic field coverage |
+| F05 | Explicit traffic validation independent of Python assertions |
+| F06 | Separation-of-duties comparison using decoded public-key bytes |
+| F07 | Corrected logical receipt-chain and submission-order documentation |
+
+Validation receipt: 332 passing tests, 10 skipped, 1 expected
+failure, zero unexpected failures. Added 32 regression tests
+since v0.22.1.
+
+Traffic coverage measures observed field availability, not
+detection accuracy or guaranteed collection completeness.
+Malformed reconciliation evidence cannot produce a favorable
+overall disposition when records are excluded.
+
+This is scoped internal remediation, not independent security
+certification. No production configuration or historical
+evidence was modified.

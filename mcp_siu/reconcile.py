@@ -17,7 +17,8 @@ Authenticated mode (--keys): mandates carry an Ed25519 signature from an approve
 are receipts signed by an executor key and hash-chained (seq, prev = SHA-256 of the previous
 signed receipt), and each receipt binds the SHA-256 of the mandate it executed under. Then:
   - a forged or edited mandate or receipt fails its signature (R12, R14);
-  - a receipt deleted, inserted or reordered mid-chain breaks the chain (R15);
+  - a logical sequence gap, duplicate sequence or preceding hash mismatch breaks the chain (R15);
+  - reordered submission is reported separately (R25); invalid sequence values are flagged (R26);
   - a receipt pointing at a swapped mandate fails the binding (R16);
   - one key signing both the authority and its execution is flagged (R17, separation of duties).
 The chain cannot show that receipts were cut off at the END. The report gives the chain head and
@@ -50,6 +51,11 @@ def _b64d(s):
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
+def _same_public_key(first, second):
+    """Compare decoded key material, not textual encodings."""
+    return _b64d(first) == _b64d(second)
+
+
 def sign(obj, private_key, key_id):
     """Return obj with an Ed25519 signature over its canonical JSON (signature field excluded)."""
     sig = private_key.sign(canon(_unsigned(obj)))
@@ -65,6 +71,8 @@ def _verify(obj, keys, role):
     k = keys.get(kid)
     if not sg:
         return False, None, "unsigned"
+    if sg.get("alg") != "ed25519":
+        return False, kid, "missing or unsupported signature algorithm"
     if not k:
         return False, kid, f"key {kid!r} not in the key file"
     if k.get("role") != role:
@@ -105,8 +113,61 @@ def _t(s):
         return None
 
 
-def _load(raw):
-    return [json.loads(l) for l in raw.decode("utf-8").splitlines() if l.strip()]
+def _load(raw, source, exclusions):
+    records = []
+
+    for number, line in enumerate(raw.splitlines(), 1):
+        if not line.strip():
+            continue
+
+        reason = None
+        try:
+            record = json.loads(line.decode("utf-8"))
+        except (ValueError, UnicodeError, RecursionError):
+            record = None
+            reason = "INVALID_JSON_OR_ENCODING"
+
+        if reason is None and not isinstance(record, dict):
+            reason = "RECORD_NOT_OBJECT"
+
+        if reason is None:
+            if source == "mandates":
+                mid = record.get("mandate_id")
+                if not isinstance(mid, str) or not mid.strip():
+                    reason = "INVALID_MANDATE_IDENTIFIER"
+                elif record.get("approval") is not None and not isinstance(
+                    record["approval"], dict
+                ):
+                    reason = "INVALID_APPROVAL_OBJECT"
+
+            elif source == "executions":
+                arguments = record.get("arguments")
+                if not isinstance(arguments, dict):
+                    reason = "INVALID_ARGUMENTS_OBJECT"
+                else:
+                    mid = arguments.get("mandate_id")
+                    if mid is not None and not isinstance(mid, str):
+                        reason = "INVALID_MANDATE_IDENTIFIER"
+
+            signature = record.get("signature")
+            if reason is None and signature is not None:
+                if not isinstance(signature, dict):
+                    reason = "INVALID_SIGNATURE_OBJECT"
+                elif not isinstance(signature.get("key_id"), str):
+                    reason = "INVALID_SIGNATURE_KEY_IDENTIFIER"
+
+        if reason is not None:
+            exclusions.append({
+                "source": source,
+                "line": number,
+                "reason": reason,
+                "status": "EXCLUDED",
+            })
+            continue
+
+        records.append(record)
+
+    return records
 
 
 def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
@@ -114,7 +175,9 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
     identical_duplicates = set()
     conflicting_duplicates = set()
 
-    for m in _load(mandates_raw):
+    exclusions = []
+    mandate_records = _load(mandates_raw, "mandates", exclusions)
+    for m in mandate_records:
         mid = m["mandate_id"]
         if mid not in mandates:
             mandates[mid] = m
@@ -126,7 +189,7 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
     identical_duplicates -= conflicting_duplicates
     for mid in conflicting_duplicates:
         mandates.pop(mid, None)
-    execs = _load(executions_raw)
+    execs = _load(executions_raw, "executions", exclusions)
     submission_order = "NOT_CHECKED"
 
     if keys is not None:
@@ -237,7 +300,7 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
                     flag("R12_MANDATE_NOT_AUTHENTIC", "HARD", f"mandate {mid}: {mwhy}")
                 if e.get("mandate_sha256") != mandate_sha256(m):
                     flag("R16_RECEIPT_MANDATE_BINDING_MISMATCH", "HARD", "receipt does not bind this mandate's SHA-256")
-                if ok and mok and keys[rkid]["public_key"] == keys[mkid]["public_key"]:
+                if ok and mok and _same_public_key(keys[rkid]["public_key"], keys[mkid]["public_key"]):
                     flag("R17_SAME_KEY_AUTHORIZED_AND_EXECUTED", "SOFT",
                          f"one key (as {mkid!r} and {rkid!r}) signed both the authority and its execution")
                 if mok:  # a verified approver signature is the approval record
@@ -265,11 +328,22 @@ def reconcile(mandates_raw: bytes, executions_raw: bytes, keys=None):
         "identical": sorted(identical_duplicates),
         "conflicting": sorted(conflicting_duplicates),
     }
+    out["evidence_coverage"] = {
+        "complete": not exclusions,
+        "excluded_records": len(exclusions),
+        "exclusions": exclusions,
+        "accepted_mandates": len(mandate_records),
+        "accepted_executions": len(execs),
+    }
+    if keys is not None and exclusions and auth["chain"] == "INTACT":
+        auth["chain"] = "INDETERMINATE"
     out["authentication"] = auth
     ds = [t["disposition"] for t in out["transactions"]]
     out["summary"] = {d: ds.count(d) for d in ("RECONCILED", "REVIEW", "REFER_TO_SIU")}
     out["disposition"] = ("REFER_TO_SIU" if "REFER_TO_SIU" in ds else "REVIEW" if "REVIEW" in ds
                           else "RECONCILED" if ds else "INDETERMINATE")
+    if exclusions and out["disposition"] != "REFER_TO_SIU":
+        out["disposition"] = "INDETERMINATE"
     return out
 
 
