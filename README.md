@@ -1,7 +1,6 @@
 # mcp-siu
 
-**A Special Investigations Unit for MCP security evidence.** Deterministic verdicts on
-three questions:
+**A Special Investigations Unit for MCP security evidence.** Nine investigative utilities for deterministic security evidence analysis:
 
 | Tool | Question | Verdicts (exit code) |
 |---|---|---|
@@ -10,9 +9,9 @@ three questions:
 | `mcp-siu-canary` | Did this honeypot really issue this canary token, and when? | `VALID` 0 · `INVALID_SIGNATURE` / `MALFORMED` / `VALID_BUT_RETURNED_BEFORE_ISSUE` 20 |
 | `mcp-siu-certify` | One portable, independently checkable record of a canary hit | `TOKEN_RETURNED` / `CHALLENGE_COMPLETED` 0 · `NOT_VERIFIED` 20 |
 | `mcp-siu-reconcile` | Agent authority vs executed transactions (payments, refunds, claims) | `RECONCILED` 0 · `REVIEW` 10 · `REFER_TO_SIU` 20 |
-| `mcp-siu-casefile` | Actor timeline, delivery stages, candidate relationships and tamper-evident custody | `NO_ACTIVITY` / `RECON_ONLY` 0 · `*_BAIT_REQUESTED` 10 · `DECOY_RETURNED` 20 |
+| `mcp-siu-casefile` | Actor timeline, delivery stages, candidate relationships and tamper-evident custody | `NO_ACTIVITY` / `RECON_ONLY` 0 · `*_BAIT_REQUESTED` 10 · `DECOY_RETURNED` 20 · `INDETERMINATE` 30 |
 | `mcp-siu-opsign` | Operator Ed25519 signature over any record (certificate, case file, manifest): keygen / sign / verify | signature `VALID` 0 · `INVALID` 20 |
-| `mcp-siu-verify` | One command to check a record's every layer: integrity (self-hash), provenance (operator signature), timestamp (OTS + Bitcoin) | `VERIFIED` 0 · `FAILED` 20 |
+| `mcp-siu-verify` | One command to check a record's every layer: integrity (self-hash), provenance (operator signature), timestamp (OTS + Bitcoin) | `VERIFIED` 0 · `INCOMPLETE` 10 · `FAILED` 20 |
 | `mcp-siu-ingest` | Convert nginx/Apache or Cloudflare logs for `mcp-siu-traffic` | records on stdout; never writes raw IPs |
 
 Built on the insurance-SIU model: every indicator is a fixed rule that fires or does not,
@@ -126,12 +125,12 @@ request behavior, not intent:** authorized researchers and scanners produce the 
 ### Your own server's logs: `mcp-siu-ingest`
 
 ```bash
-mcp-siu-ingest access.log --format nginx --salt "$SECRET" --per-day > requests.jsonl && mcp-siu-traffic requests.jsonl
-mcp-siu-ingest http_requests.jsonl --format cloudflare --salt "$SECRET" > requests.jsonl   # Cloudflare Logpush
+mcp-siu-ingest access.log --format nginx --salt-file "$HOME/.config/mcp-siu/salt" --per-day > requests.jsonl && mcp-siu-traffic requests.jsonl
+mcp-siu-ingest http_requests.jsonl --format cloudflare --salt-file "$HOME/.config/mcp-siu/salt" > requests.jsonl   # Cloudflare Logpush
 ```
 
 - **Formats:** `nginx` (nginx/Apache combined access log) and `cloudflare` (Logpush HTTP-requests JSON).
-- **Privacy:** raw IPs are never written. `client` = HMAC-SHA256(salt, ip). `--salt` is required;
+- **Privacy:** raw IPs are never written. `client` = HMAC-SHA256(salt, ip). Use `--salt-file` with a protected salt file; legacy `--salt` is supported;
   plain SHA-256 needs an explicit `--unsalted` (reversible, not for sharing). `--per-day` rotates ids each UTC day.
 - **Limits:** access logs have no request bodies and usually no `Origin`, so the body-based
   indicators (T01, T02, T03, T07) and T05 cannot fire on nginx input. Cloudflare input includes
@@ -270,28 +269,34 @@ executed, no approval record -> `REFER_TO_SIU`, discrepancy `4500.00`. It has no
 real payment system. It checks the records it is given; it cannot tell whether those records are
 complete or true. mcp-authscan tests whether the server's authorization controls work at all.
 
-## Case files: one actor, every event, one record (`mcp-siu-casefile`)
+## Case files: selected identifiers, observed events, one record (`mcp-siu-casefile`)
 
 ```bash
 mcp-siu-casefile evidence/2026-12-03.requests.jsonl --canary evidence/2026-12-03.canary.jsonl --client d01b121a
 ```
 
-Given the request log, the canary-hit log, and the client id(s) that identify an actor, it assembles
-the actor's whole timeline across both logs and classifies credential activity:
+Given request logs, canary-hit logs and selected client identifiers, it reconstructs
+observed activity within the supplied evidence and classifies decoy-related events:
 
 - **bait requests** — requested bait paths; a request alone does not establish delivery or acquisition;
-- **attempted exfiltration** — credential-bearing decoys taken but never seen used;
-- **successful exfiltration** — a decoy token issued to the actor that was later *returned* (used),
-  bound by the returned token's own `issued_client` and `surface`. A token returned by the actor but
-  *issued to a different actor* is flagged as a handoff/resale (`C04`).
+- **credential bait requests** — requests for credential-bearing decoys; acquisition is not established;
+- **decoy served** — recorded only when explicit delivery telemetry supports it;
+- **token returned** — an observed return of a decoy token. With a trusted public key,
+  authenticated issuance claims are checked against the supplied log records;
+- **challenge completed** — a recorded challenge outcome, independently checked when
+  the required verification inputs are available;
+- **nonmatching issuance identifiers (`C04`)** — issuance and return identifiers do not
+  match the selected grouping. Identity and transfer mechanism remain undetermined.
+- **candidate relationships** — ambiguous identifier matches are disclosed without
+  treating them as established relationships.
 
 Verdict: `NO_ACTIVITY` / `RECON_ONLY` / `NOTE_BAIT_REQUESTED` / `CREDENTIAL_BAIT_REQUESTED` / `DECOY_RETURNED`. The record is
 self-hashing (canonical JSON + SHA-256) and anchorable with OpenTimestamps like a certificate.
 
 It states its own limits: fetching a decoy is collection, not proof of intent; the request log does
 not store issued token values, so request-to-return relationships are evaluated using the returned token; a decoy not seen
-returned here may still be used elsewhere; and client ids given as one actor are treated as one actor,
-not proven to be the same party across daily id rotation.
+returned here may still be used elsewhere; and supplied client identifiers are grouped for investigation, not established as one identity.
+Relationships across daily identifier rotation require additional evidence.
 
 ## Operator signatures (`mcp-siu-opsign`)
 
@@ -316,12 +321,13 @@ existing integrity hash and OpenTimestamps anchoring: *who* (signature), *unalte
 mcp-siu-verify casefile.signed.json --pub keys/operator.pub.json --ots casefile.signed.json.ots --bitcoin
 ```
 
-Checks every layer a record carries and reports `VERIFIED` only if none fails:
+Checks evidence integrity, provenance and timestamp commitments.
+Missing required verification evidence produces `INCOMPLETE` rather than `VERIFIED`:
 - **integrity** - the self-hash still matches the canonical content (any altered field fails);
 - **provenance** - the operator signature verifies against the trusted public key (who produced it);
 - **timestamp** - the OpenTimestamps proof was made for this record, and with `--bitcoin` its attestation
-  is confirmed against a public block explorer (existed by block N). A layer that is absent is reported,
-  not treated as a failure; a layer that is present and wrong fails the whole check.
+  is confirmed against a public block explorer (existed by block N). Missing required evidence produces `INCOMPLETE`; invalid evidence produces `FAILED`.
+  When `--bitcoin` is explicitly requested, `VERIFIED` requires confirmed Bitcoin anchoring.
 
 Terminology note: a returned canary is reported as `DECOY_RETURNED` (the decoy was read and acted on, or
 a credential replayed), not "exfiltration" - the case file does not assert that data left a victim.
@@ -365,8 +371,9 @@ parser behavior, not real-world blockchain inclusion.
 
 ## Status
 
-- Tests: 131 passed, 10 skipped (v0.1 legacy, disabled not deleted), 1 strict xfail
-  (the known gap above). CI runs on Python 3.11, 3.12 and 3.13.
+- Latest documented full regression receipt (v0.22.1): 300 passed, 10 skipped,
+  1 expected failure, zero unexpected failures. The suite grew from 131 to 300
+  passing tests. CI covers Python 3.11, 3.12 and 3.13.
 - **Built:** daily evidence manifests are stamped with OpenTimestamps by the honeypot's CI;
   `mcp-siu-certify --ots` validates proof structure and manifest commitment. Bitcoin inclusion
   is checked separately using `ots verify` or `mcp-siu-verify --bitcoin`.
