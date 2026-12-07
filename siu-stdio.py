@@ -18,6 +18,7 @@ for ln in open(sys.argv[1]):
    a=t.get("annotations") or dict()
    rows.append((s,"tool",str(t.get("name")),bool(a.get("readOnlyHint"))))
  N=list()
+N=list()
 for r in rows:
  N.append(tuple(list(r)+list((0,))*(4-len(r))))
 rows=N
