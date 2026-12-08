@@ -504,3 +504,34 @@ overall disposition when records are excluded.
 This is scoped internal remediation, not independent security
 certification. No production configuration or historical
 evidence was modified.
+
+## Behavioral Threat Intelligence v0.1
+
+Passive daily intelligence reporting from JSONL request evidence.
+
+Usage:
+
+    mcp-siu-traffic requests.jsonl --daily-summary
+
+Capabilities:
+- UTC daily request summaries.
+- Laboratory-tagged and laboratory-associated traffic reconciliation.
+- Descriptive historical request comparisons.
+- SHA-256 input and report digests.
+- Deterministic report generation.
+- Explicit collection coverage and attribution limitations.
+
+Validation:
+- 342 regression tests passed, 10 skipped, 1 xfailed.
+- 3,789 historical request records processed.
+- Two historical comparisons reproduced deterministically.
+
+Limitations:
+- Client identifiers do not establish identity.
+- Laboratory association does not prove laboratory origin.
+- Untagged traffic does not establish external activity.
+- Collection completeness and duplicate records are not verified.
+- Report hashes do not establish signer authenticity.
+- Historical differences do not establish threat escalation.
+
+This mode is passive and does not interact with monitored systems.
