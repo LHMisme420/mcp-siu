@@ -392,7 +392,14 @@ def main():
     ap.add_argument("log", help="JSON-lines request log")
     ap.add_argument("--allow-origin", action="append", default=[])
     ap.add_argument("--mcp-path", default="/mcp")
+    ap.add_argument("--daily-summary", action="store_true")
     a = ap.parse_args()
+    if a.daily_summary:
+        from mcp_siu.behavior import summarize
+        with open(a.log, "rb") as f:
+            result = summarize(f.read())
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["status"] == "SUMMARIZED" else 30
     r = analyze(open(a.log, "rb").read(), a.allow_origin, a.mcp_path)
     print(json.dumps(r, indent=2, sort_keys=True))
     return {"CLEAN": 0, "PROBED": 10, "ATTACK_PATTERN_OBSERVED": 20, "INDETERMINATE": 30}[r["verdict"]]
