@@ -577,3 +577,20 @@ escalation are not established. Laboratory tags are
 self-reported. Unknown methods do not establish malicious intent.
 
 Exit codes: 0 summarized; 30 indeterminate.
+
+### Traffic evidence qualification
+
+Run `mcp-siu-traffic LOG.jsonl --qualify` to qualify
+the standard traffic assessment.
+
+Qualification categories:
+- RECOGNIZED_INDICATORS
+- INSUFFICIENT_EVIDENCE
+- NO_QUALIFYING_INDICATORS_OBSERVED
+
+Includes structural validation, deterministic report hashing
+and SHA-256 binding to the source assessment.
+
+Existing traffic verdicts and exit codes are preserved.
+Source authenticity, verdict correctness and compromise
+are not independently established.
