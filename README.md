@@ -558,3 +558,22 @@ requires a complete, aligned UTC-day monitoring window.
 Periodic observations do not establish continuous uptime,
 collection completeness, actor identity, or threat escalation.
 Monitoring input hashes are bound into the report digest.
+
+### Behavioral drift analysis
+
+Run `mcp-siu-traffic LOG.jsonl --behavioral-drift`
+to compare observed HTTP method distributions across UTC dates.
+
+The report includes:
+- Total variation distance between observed distributions.
+- Newly observed and no-longer-observed method categories.
+- Explicit calendar gaps.
+- Exclusion of records carrying laboratory tags.
+- Deterministic input and report SHA-256 hashes.
+
+Results describe exported observations, not confirmed threats.
+Collection comparability, continuous uptime and threat
+escalation are not established. Laboratory tags are
+self-reported. Unknown methods do not establish malicious intent.
+
+Exit codes: 0 summarized; 30 indeterminate.
