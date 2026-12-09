@@ -393,11 +393,61 @@ def main():
     ap.add_argument("--allow-origin", action="append", default=[])
     ap.add_argument("--mcp-path", default="/mcp")
     ap.add_argument("--daily-summary", action="store_true")
+    ap.add_argument("--monitoring", help="Monitoring observations JSON")
     a = ap.parse_args()
+    if a.monitoring and not a.daily_summary:
+        ap.error("--monitoring requires --daily-summary")
     if a.daily_summary:
         from mcp_siu.behavior import summarize
         with open(a.log, "rb") as f:
             result = summarize(f.read())
+        if a.monitoring:
+            from mcp_siu.coverage import qualify_coverage
+            from mcp_siu.behavior import seal
+            from datetime import datetime
+            try:
+                with open(a.monitoring, "rb") as f:
+                    raw = f.read()
+                m = json.loads(raw)
+                coverage = qualify_coverage(
+                    datetime.fromisoformat(m["start"]),
+                    datetime.fromisoformat(m["end"]),
+                    [(datetime.fromisoformat(o["ts"]), o["status"])
+                     for o in m["observations"]],
+                    m.get("interval_minutes", 15),
+                )
+                from datetime import timedelta, timezone
+
+                start = datetime.fromisoformat(m["start"]).astimezone(timezone.utc)
+                end = datetime.fromisoformat(m["end"]).astimezone(timezone.utc)
+                observations = [
+                    (datetime.fromisoformat(o["ts"]), o["status"])
+                    for o in m["observations"]
+                ]
+                interval = m.get("interval_minutes", 15)
+
+                for day in result["days"]:
+                    day_start = datetime.fromisoformat(
+                        day["date_utc"]
+                    ).replace(tzinfo=timezone.utc)
+                    day_end = day_start + timedelta(days=1)
+
+                    if (start <= day_start and end >= day_end
+                            and (day_start - start) % timedelta(minutes=interval)
+                            == timedelta(0)
+                            and timedelta(days=1) % timedelta(minutes=interval)
+                            == timedelta(0)):
+                        day["monitoring"] = qualify_coverage(
+                            day_start, day_end, observations, interval
+                        )
+
+                result["monitoring"] = coverage
+                result["monitoring_input_sha256"] = hashlib.sha256(raw).hexdigest()
+                result["schema"] = "behavior-v0.2"
+                result = seal(result)
+            except (OSError, ValueError, TypeError, KeyError,
+                    AttributeError, OverflowError):
+                ap.error("Invalid monitoring input")
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if result["status"] == "SUMMARIZED" else 30
     r = analyze(open(a.log, "rb").read(), a.allow_origin, a.mcp_path)
