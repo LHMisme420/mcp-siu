@@ -393,8 +393,17 @@ def main():
     ap.add_argument("--allow-origin", action="append", default=[])
     ap.add_argument("--mcp-path", default="/mcp")
     ap.add_argument("--daily-summary", action="store_true")
+    ap.add_argument("--behavioral-drift", action="store_true")
     ap.add_argument("--monitoring", help="Monitoring observations JSON")
     a = ap.parse_args()
+    if a.behavioral_drift:
+        if a.daily_summary or a.monitoring or a.allow_origin or a.mcp_path != "/mcp":
+            ap.error("--behavioral-drift cannot be combined with other analysis options")
+        from mcp_siu.drift import summarize_drift
+        with open(a.log, "rb") as f:
+            result = summarize_drift(f.read())
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["status"] == "SUMMARIZED" else 30
     if a.monitoring and not a.daily_summary:
         ap.error("--monitoring requires --daily-summary")
     if a.daily_summary:
