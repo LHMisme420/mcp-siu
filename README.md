@@ -535,3 +535,26 @@ Limitations:
 - Historical differences do not establish threat escalation.
 
 This mode is passive and does not interact with monitored systems.
+
+### Coverage-aware behavioral intelligence
+
+Behavior schema `behavior-v0.2` supports optional monitoring evidence:
+
+    mcp-siu-traffic requests.jsonl --daily-summary --monitoring monitoring.json
+
+Monitoring JSON requires timezone-aware `start` and `end`,
+an `observations` array containing `ts` and `status`, and
+an optional `interval_minutes` (default 15).
+
+Monitoring observations are caller-supplied. HTTP 404 is the
+expected response for the current monitoring endpoint.
+Duplicate observations cannot inflate interval coverage.
+Missing and failed intervals are counted separately.
+
+Health-check requests remain in raw totals but are excluded
+from request-volume comparisons. Daily monitoring coverage
+requires a complete, aligned UTC-day monitoring window.
+
+Periodic observations do not establish continuous uptime,
+collection completeness, actor identity, or threat escalation.
+Monitoring input hashes are bound into the report digest.
