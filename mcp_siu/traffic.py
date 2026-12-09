@@ -395,7 +395,10 @@ def main():
     ap.add_argument("--daily-summary", action="store_true")
     ap.add_argument("--behavioral-drift", action="store_true")
     ap.add_argument("--monitoring", help="Monitoring observations JSON")
+    ap.add_argument("--qualify", action="store_true")
     a = ap.parse_args()
+    if a.qualify and (a.daily_summary or a.behavioral_drift or a.monitoring):
+        ap.error("--qualify requires standard traffic analysis")
     if a.behavioral_drift:
         if a.daily_summary or a.monitoring or a.allow_origin or a.mcp_path != "/mcp":
             ap.error("--behavioral-drift cannot be combined with other analysis options")
@@ -460,6 +463,9 @@ def main():
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if result["status"] == "SUMMARIZED" else 30
     r = analyze(open(a.log, "rb").read(), a.allow_origin, a.mcp_path)
+    if a.qualify:
+        from mcp_siu.anomaly import qualify_assessment
+        r["qualification"] = qualify_assessment(r)
     print(json.dumps(r, indent=2, sort_keys=True))
     return {"CLEAN": 0, "PROBED": 10, "ATTACK_PATTERN_OBSERVED": 20, "INDETERMINATE": 30}[r["verdict"]]
 
