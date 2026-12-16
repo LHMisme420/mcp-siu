@@ -162,6 +162,15 @@ def main():
             "evidence_authenticity": "NOT_VERIFIED",
         }
 
+    if result["verdict"] in {
+        "NO_PERSISTENCE_OBSERVED",
+        "PERSISTENCE_OBSERVED",
+    }:
+        result["submitted_verdict"] = result["verdict"]
+        result["verdict"] = "INDETERMINATE"
+        result["observation_validity"] = "CALLER_ASSERTED"
+        result["containment"] = "NOT_ESTABLISHED"
+
     print(json.dumps(result, indent=2, sort_keys=True))
     return EXIT_CODES[result["verdict"]]
 

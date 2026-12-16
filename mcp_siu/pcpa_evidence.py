@@ -113,11 +113,15 @@ def qualify(record, manifest, evidence_root):
     result["evidence_authenticity"] = "NOT_VERIFIED"
     result["observation_validity"] = "CALLER_ASSERTED"
 
-    if result["verdict"] == "NO_PERSISTENCE_OBSERVED":
+    if result["verdict"] in {
+        "NO_PERSISTENCE_OBSERVED",
+        "PERSISTENCE_OBSERVED",
+    }:
+        result["manifest_qualified_assertion"] = result["verdict"]
         result["verdict"] = "INDETERMINATE"
         result["limitation"] = (
             "Matching evidence hashes do not establish "
-            "negative observation validity"
+            "observation validity"
         )
 
     return result

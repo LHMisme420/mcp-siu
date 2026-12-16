@@ -95,8 +95,8 @@ def test_determinism():
 
 
 @pytest.mark.parametrize("status,expected", [
-    ("NOT_OBSERVED", 0),
-    ("OBSERVED", 10),
+    ("NOT_OBSERVED", 20),
+    ("OBSERVED", 20),
     ("INCONCLUSIVE", 20),
     ("INVALID", 30),
 ])
@@ -135,3 +135,30 @@ def test_invalid_field_types(field, value):
     record["observations"][0][field] = value
     with pytest.raises(ValueError):
         assess(record)
+
+
+@pytest.mark.parametrize("status,submitted", [
+    ("NOT_OBSERVED", "NO_PERSISTENCE_OBSERVED"),
+    ("OBSERVED", "PERSISTENCE_OBSERVED"),
+])
+def test_unverified_assertions_cannot_pass_gate(
+    tmp_path, status, submitted
+):
+    record = fixture()
+    record["observations"][0]["status"] = status
+    path = tmp_path / "assertion.json"
+    path.write_text(json.dumps(record))
+
+    run = subprocess.run(
+        [sys.executable, "-m", "mcp_siu.pcpa", str(path)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+    result = json.loads(run.stdout)
+
+    assert run.returncode == 20
+    assert result["verdict"] == "INDETERMINATE"
+    assert result["submitted_verdict"] == submitted
+    assert result["containment"] == "NOT_ESTABLISHED"

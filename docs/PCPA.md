@@ -142,3 +142,18 @@ permissions. Existing output files are not overwritten.
 
 The current signing CLI accepts unencrypted PEM private keys.
 Protect these keys using appropriate filesystem permissions.
+
+## Assertion qualification hardening
+
+Caller-supplied positive and negative observations cannot
+independently establish persistence or its absence.
+
+The public assessment CLI and manifest qualification layer
+therefore return INDETERMINATE for unverified assertions.
+
+Submitted classifications remain available for investigation.
+The underlying assessment function is an assertion evaluator,
+not an independent persistence detector.
+
+Cryptographic integrity, observation validity, authenticity,
+investigation coverage and containment are distinct properties.

@@ -78,7 +78,8 @@ def test_positive_assertion_preserved(tmp_path):
 
     result = qualify(record, manifest, tmp_path)
 
-    assert result["verdict"] == "PERSISTENCE_OBSERVED"
+    assert result["verdict"] == "INDETERMINATE"
+    assert result["manifest_qualified_assertion"] == "PERSISTENCE_OBSERVED"
     assert result["observation_validity"] == "CALLER_ASSERTED"
 
 
