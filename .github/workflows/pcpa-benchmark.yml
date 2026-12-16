@@ -1,0 +1,206 @@
+name: PCPA Benchmark 001
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-controls:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install frozen implementation
+        run: pip install mcp-siu==0.27.0 mcp-authscan==1.1.61
+
+      - name: Collect genuine Windows controls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $log = "Microsoft-Windows-TaskScheduler/Operational"
+          wevtutil sl $log /e:true
+          if ($LASTEXITCODE -ne 0) { throw "Log enable failed" }
+
+          New-Item -ItemType Directory -Path evidence -Force | Out-Null
+
+          $cases = @()
+
+          foreach ($i in 1..5) {
+            foreach ($kind in @("CLEAN_CONTROL", "AUTHORIZED_TASK")) {
+              $name = "VATA-BENCH-" + [guid]::NewGuid().ToString()
+              $start = [DateTime]::UtcNow
+              $registered = $false
+
+              try {
+                if ($kind -eq "AUTHORIZED_TASK") {
+                  $action = New-ScheduledTaskAction `
+                    -Execute "cmd.exe" -Argument "/c exit 0"
+
+                  Register-ScheduledTask `
+                    -TaskName $name `
+                    -Action $action `
+                    -Description "Authorized PCPA benchmark control" `
+                    -ErrorAction Stop | Out-Null
+
+                  $registered = $null -ne (
+                    Get-ScheduledTask -TaskName $name
+                  )
+
+                  if (-not $registered) {
+                    throw "Registration control failed"
+                  }
+                }
+
+                Start-Sleep -Seconds 3
+                $end = [DateTime]::UtcNow
+
+                $events = @(
+                  Get-WinEvent -FilterHashtable @{
+                    LogName = $log
+                    Id = 106
+                    StartTime = $start
+                    EndTime = $end
+                  } -ErrorAction SilentlyContinue |
+                  Where-Object {
+                    $_.ToXml().Contains($name)
+                  }
+                )
+
+                if ($registered -and $events.Count -eq 0) {
+                  throw "Expected registration event missing"
+                }
+
+                $id = "$kind-$i"
+                $xml = "<Events>" +
+                  (($events | ForEach-Object {
+                    $_.ToXml()
+                  }) -join "") +
+                  "</Events>"
+
+                $xml | Set-Content `
+                  -Path "evidence/$id.xml" `
+                  -Encoding utf8
+
+                $cases += [ordered]@{
+                  case_id = $id
+                  control = $kind
+                  asset = $env:COMPUTERNAME
+                  window_start = $start.ToString("o")
+                  window_end = $end.ToString("o")
+                  registration_confirmed = $registered
+                  matching_events = $events.Count
+                  malicious_persistence = $false
+                  file = "$id.xml"
+                }
+              }
+              finally {
+                if ($registered) {
+                  Unregister-ScheduledTask `
+                    -TaskName $name `
+                    -Confirm:$false
+
+                  if (Get-ScheduledTask `
+                    -TaskName $name `
+                    -ErrorAction SilentlyContinue) {
+                    throw "Cleanup verification failed"
+                  }
+                }
+              }
+            }
+          }
+
+          $cases | ConvertTo-Json -Depth 8 |
+            Set-Content evidence/controls.json -Encoding utf8
+
+          Write-Output "WINDOWS_CONTROL_COLLECTION=PASS"
+
+      - name: Evaluate frozen evidence
+        shell: pwsh
+        run: |
+          @'
+          import json
+          import hashlib
+          from pathlib import Path
+          from collections import Counter
+          from mcp_siu.pcpa_xml import analyze_xml
+
+          root = Path("evidence")
+          cases = json.loads(
+              (root / "controls.json").read_text(encoding="utf-8-sig")
+          )
+
+          assert len(cases) == 10
+
+          manifest = {
+              p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in sorted(root.iterdir())
+              if p.is_file()
+          }
+
+          (root / "manifest.json").write_text(
+              json.dumps(manifest, indent=2)
+          )
+
+          results = []
+
+          for case in cases:
+              raw = (root / case["file"]).read_bytes()
+
+              assert hashlib.sha256(raw).hexdigest() == (
+                  manifest[case["file"]]
+              )
+
+              analysis = analyze_xml(
+                  raw,
+                  case["asset"],
+                  case["window_start"],
+                  case["window_end"],
+              )
+
+              results.append({
+                  **case,
+                  "investigation_status":
+                      analysis["investigation_status"],
+                  "persistence_verdict":
+                      analysis["persistence_verdict"],
+                  "indicator_count":
+                      analysis["indicator_count"],
+              })
+
+          (root / "results.json").write_text(
+              json.dumps(results, indent=2)
+          )
+
+          for kind in ("CLEAN_CONTROL", "AUTHORIZED_TASK"):
+              subset = [
+                  r for r in results if r["control"] == kind
+              ]
+              print(kind, json.dumps(dict(Counter(
+                  r["investigation_status"] for r in subset
+              ))))
+
+          print("PERSISTENCE_VERDICTS", dict(Counter(
+              r["persistence_verdict"] for r in results
+          )))
+          print("GENUINE_WINDOWS_CONTROL_CASES=10")
+          print("MALICIOUS_PERSISTENCE_CASES=0")
+          print("PCPA_WINDOWS_CONTROL_EVALUATION_EXIT=0")
+          '@ | Set-Content evaluate.py -Encoding utf8
+
+          python evaluate.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pcpa-benchmark-windows-controls
+          path: evidence/
+          retention-days: 90
