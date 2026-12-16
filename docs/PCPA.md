@@ -96,3 +96,27 @@ Qualification currently uses synthetic Windows-format XML.
 Native EVTX parsing, UTF-16 exports, actual Windows collection,
 log completeness and production detection accuracy remain
 unqualified.
+
+## IIS behavioral indicators
+
+The experimental IIS adapter interprets:
+
+- Security event 4688 process creation.
+- Sysmon event 1 process creation.
+- IIS worker-process creation of selected interpreters
+  and administrative utilities.
+- Defender event 5007 exclusion configuration changes.
+
+These are behavioral indicators requiring investigation,
+not proof of malicious execution or confirmed web shells.
+
+An exclusion configuration change does not independently
+establish that an exclusion was successfully added.
+
+Process names do not establish executable identity.
+Legitimate administrative activity can match these rules.
+
+The implementation is not a NemesIIS-specific detector.
+Synthetic fixtures qualify rule behavior only.
+
+No production collection, execution or remediation occurs.

@@ -10,6 +10,9 @@ NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
 MAX_BYTES = 32 * 1024 * 1024
 
 PROVIDERS = {
+    "Microsoft-Windows-Sysmon/Operational": {
+        "Microsoft-Windows-Sysmon",
+    },
     "Security": {
         "Microsoft-Windows-Security-Auditing",
     },

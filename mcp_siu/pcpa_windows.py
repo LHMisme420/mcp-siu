@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import hashlib
 import json
 
+from mcp_siu.pcpa_iis import indicator as iis_indicator
+
 SCHEMA = "vata-pcpa-windows-events-v1"
 
 RULES = {
@@ -136,7 +138,7 @@ def analyze(record):
 
         seen[key] = digest
 
-        rule = RULES.get((
+        rule = iis_indicator(event) or RULES.get((
             event["channel"], event["event_id"]
         ))
 
