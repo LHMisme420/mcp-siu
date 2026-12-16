@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Leroy H. Mason" }]
-dependencies = ["mcp-authscan>=1.1.56", "cryptography>=42", "opentimestamps>=0.4.5"]
+dependencies = ["mcp-authscan>=1.1.61", "cryptography>=42", "opentimestamps>=0.4.5"]
 
 [project.optional-dependencies]
 test = ["pytest", "cryptography"]
