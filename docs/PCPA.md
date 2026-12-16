@@ -198,3 +198,27 @@ upstream PCAA rejection behavior. Favorable PCAA policy
 branches currently use mocked verification.
 
 A genuine paired-artifact laboratory test remains required.
+
+## Paired-artifact laboratory qualification
+
+The paired laboratory exercises the installed MCP AuthScan
+lifecycle collector against a controlled loopback HTTP server.
+
+Five authority scenarios are evaluated:
+
+- Enforced revocation.
+- Residual fresh-session authority.
+- Fresh-session protected-operation refusal.
+- Session identifier reuse.
+- Independent control failure.
+
+Both authority and persistence artifacts use genuine
+Ed25519 signatures with separate signing keys.
+
+Tests cover signature verification, artifact tampering,
+key substitution, source modification and rejection of
+closure based on unrelated valid artifacts.
+
+The Windows XML remains synthetic. These tests establish
+cross-product verification behavior, not real Windows
+persistence detection or common incident binding.
