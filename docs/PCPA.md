@@ -36,3 +36,19 @@ NO_PERSISTENCE_OBSERVED is restricted to supplied observations.
 It is not proof of absence of persistence.
 
 No production systems are modified.
+
+## Evidence binding
+
+The experimental evidence qualification layer binds supplied
+evidence files to a SHA-256 manifest.
+
+Missing files, missing manifest entries and digest mismatches
+invalidate the associated observation's evidence qualification.
+
+Matching hashes establish consistency with the supplied manifest,
+not independent authenticity or observation correctness.
+
+Negative assertions remain INDETERMINATE until observation
+validity and investigation coverage are independently qualified.
+
+Positive assertions remain explicitly caller-asserted.
