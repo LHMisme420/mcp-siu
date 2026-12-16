@@ -1,0 +1,167 @@
+name: PCPA Windows Qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [pcpa-v1]
+    paths:
+      - '.github/workflows/pcpa-windows-lab.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-qualification:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install -e ".[test]"
+
+      - name: Collect genuine Windows telemetry
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force evidence | Out-Null
+
+          $channel = "Microsoft-Windows-TaskScheduler/Operational"
+          $task = "VATA-PCPA-LAB-$([guid]::NewGuid())"
+
+          wevtutil sl $channel /e:true
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to enable event channel"
+          }
+
+          $start = [DateTime]::UtcNow
+
+          try {
+            $action = New-ScheduledTaskAction `
+              -Execute "cmd.exe" -Argument "/c exit 0"
+
+            Register-ScheduledTask `
+              -TaskName $task `
+              -Action $action `
+              -Description "Benign PCPA qualification fixture" `
+              -Force | Out-Null
+
+            $events = @()
+
+            for ($i = 0; $i -lt 15; $i++) {
+              Start-Sleep -Seconds 2
+
+              $events = @(Get-WinEvent -FilterHashtable @{
+                LogName = $channel
+                Id = 106
+                StartTime = $start.ToLocalTime()
+              } -ErrorAction SilentlyContinue |
+                Where-Object {
+                  $_.ToXml().Contains($task)
+                })
+
+              if ($events.Count -gt 0) { break }
+            }
+
+            if ($events.Count -eq 0) {
+              throw "Expected genuine task registration event not found"
+            }
+
+            $end = [DateTime]::UtcNow.AddSeconds(1)
+            $xml = "<Events>" +
+              (($events | ForEach-Object { $_.ToXml() }) -join "") +
+              "</Events>"
+
+            $xml | Set-Content evidence/windows-events.xml -Encoding utf8
+
+            @{
+              asset = $events[0].MachineName
+              start = $start.ToString("o")
+              end = $end.ToString("o")
+              expected_event_id = 106
+              event_count = $events.Count
+            } | ConvertTo-Json |
+              Set-Content evidence/lab-metadata.json -Encoding utf8
+
+            Write-Host "WINDOWS_EVENT_COLLECTION=PASS"
+          }
+          finally {
+            Unregister-ScheduledTask `
+              -TaskName $task `
+              -Confirm:$false `
+              -ErrorAction SilentlyContinue
+          }
+
+      - name: Qualify PCPA against genuine events
+        shell: pwsh
+        run: |
+          @'
+          import json
+          from pathlib import Path
+
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          from cryptography.hazmat.primitives import serialization
+          from mcp_siu.pcpa_receipt import seal, verify
+
+          root = Path("evidence")
+          raw = (root / "windows-events.xml").read_bytes()
+          meta = json.loads(
+              (root / "lab-metadata.json").read_text(encoding="utf-8-sig")
+          )
+
+          key = Ed25519PrivateKey.generate()
+
+          receipt = seal(
+              raw, meta["asset"], meta["start"], meta["end"], key
+          )
+
+          analysis = receipt["analysis"]
+
+          assert any(
+              item["event_id"] == 106
+              and item["indicator"] == "TASK_REGISTERED"
+              for item in analysis["indicators"]
+          )
+
+          assert analysis["persistence_verdict"] == "INDETERMINATE"
+          assert analysis["evidence_authenticity"] == "NOT_VERIFIED"
+
+          assert verify(receipt, raw, key.public_key()) == "VERIFIED"
+
+          assert verify(
+              receipt, raw + b"\n", key.public_key()
+          ) == "SOURCE_MISMATCH"
+
+          (root / "signed-analysis.json").write_text(
+              json.dumps(receipt, indent=2), encoding="utf-8"
+          )
+
+          (root / "operator-public.pem").write_bytes(
+              key.public_key().public_bytes(
+                  serialization.Encoding.PEM,
+                  serialization.PublicFormat.SubjectPublicKeyInfo,
+              )
+          )
+
+          print("WINDOWS_INDICATOR_QUALIFICATION=PASS")
+          print("WINDOWS_SIGNATURE_VERIFICATION=PASS")
+          print("WINDOWS_SOURCE_TAMPER_REJECTION=PASS")
+          print("PCPA_WINDOWS_QUALIFICATION_EXIT=0")
+          '@ | python -
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Preserve qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pcpa-windows-qualification
+          path: evidence/
+          retention-days: 14
