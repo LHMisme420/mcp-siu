@@ -7,6 +7,9 @@ import json
 SCHEMA = "vata-pcpa-windows-events-v1"
 
 RULES = {
+    ("Microsoft-Windows-TaskScheduler/Operational", 106): (
+        "scheduled_tasks", "TASK_REGISTERED"
+    ),
     ("Security", 4698): (
         "scheduled_tasks", "TASK_CREATED"
     ),

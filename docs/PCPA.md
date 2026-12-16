@@ -75,3 +75,24 @@ An empty event bundle does not establish absence of persistence.
 The adapter does not yet parse native EVTX files, authenticate
 event providers, establish log completeness or collect live
 Windows telemetry. Qualification uses synthetic fixtures.
+
+## Windows Event XML ingestion
+
+The experimental XML adapter accepts UTF-8 Windows Event XML
+and normalizes supported provider/channel combinations.
+
+It binds the original XML bytes and normalized observations
+to separate SHA-256 digests.
+
+Declared provider names are checked against an allowlist.
+This does not cryptographically authenticate the provider.
+
+Malformed XML, DTD/entity declarations, conflicting event
+identities and unexpected provider/channel pairs are rejected.
+
+Task Scheduler Operational event 106 is supported.
+
+Qualification currently uses synthetic Windows-format XML.
+Native EVTX parsing, UTF-16 exports, actual Windows collection,
+log completeness and production detection accuracy remain
+unqualified.
