@@ -157,3 +157,24 @@ not an independent persistence detector.
 
 Cryptographic integrity, observation validity, authenticity,
 investigation coverage and containment are distinct properties.
+
+## Combined incident closure decision policy
+
+The experimental closure policy evaluates PCAA authority
+classifications alongside PCPA persistence classifications.
+
+All 16 classification combinations are regression tested.
+
+Reported residual authority or persistence blocks closure.
+Invalid controls and invalid evidence block closure.
+Incomplete investigation evidence blocks closure.
+
+Even favorable caller-supplied classifications cannot
+authorize incident closure.
+
+This is a decision-policy foundation, not integration of
+independently verified PCAA and PCPA evidence artifacts.
+
+Actual artifact verification, asset and observation-window
+binding, investigation completeness and independent
+qualification remain required.
