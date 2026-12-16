@@ -222,3 +222,31 @@ closure based on unrelated valid artifacts.
 The Windows XML remains synthetic. These tests establish
 cross-product verification behavior, not real Windows
 persistence detection or common incident binding.
+
+## Genuine Windows qualification — December 16, 2026
+
+Status: PASSED
+
+- GitHub Actions run: 49855571216
+- Qualified commit: 08d3c643b970627def53515bee5e4e2d3eed253c
+- Environment: Microsoft Windows Server 2025
+- MCP AuthScan dependency: 1.1.61
+- Genuine TaskScheduler Operational event 106 recognized.
+- Ed25519 receipt verification passed.
+- Modified source rejection passed.
+- Cross-platform verification on Linux passed.
+- Evidence preservation exit: 0.
+- Previous full regression: 593 passed, 10 skipped, 1 xfailed.
+
+Evidence hashes:
+evidence/pcpa/windows-lab-49855571216.sha256
+
+Qualification run:
+https://github.com/LHMisme420/mcp-siu/actions/runs/49855571216
+
+This establishes genuine scheduled-task telemetry ingestion,
+indicator recognition and cross-platform receipt verification.
+
+It does not establish malicious persistence, complete
+investigation coverage, independent source authenticity,
+IIS compromise detection or incident containment.
