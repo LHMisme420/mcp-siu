@@ -52,3 +52,26 @@ Negative assertions remain INDETERMINATE until observation
 validity and investigation coverage are independently qualified.
 
 Positive assertions remain explicitly caller-asserted.
+
+## Windows event interpretation
+
+The experimental Windows adapter evaluates normalized event
+bundles within an explicit asset and UTC observation window.
+
+Supported indicators include scheduled task creation, account
+creation, security group membership changes, service installation,
+and Defender configuration changes.
+
+Events are deduplicated by computer, channel and record ID.
+Conflicting identities, cross-asset records and out-of-window
+events are rejected.
+
+Every matching event receives a SHA-256 digest and an
+investigation-required disposition.
+
+An event ID alone does not establish malicious activity.
+An empty event bundle does not establish absence of persistence.
+
+The adapter does not yet parse native EVTX files, authenticate
+event providers, establish log completeness or collect live
+Windows telemetry. Qualification uses synthetic fixtures.
