@@ -273,3 +273,25 @@ Binding tests include synthetic linkage fixtures,
 invalid underlying receipts and a mocked successful
 integration branch. Genuine paired binding qualification
 remains outstanding.
+
+## v0.27.0 release qualification
+
+Experimental evidence-assurance capability.
+
+Qualified capabilities:
+- Controlled live PCAA transport observations.
+- Genuine Windows Server 2025 scheduled-task telemetry.
+- Cross-platform signed PCPA receipt verification.
+- Signed operator-declared incident linkage.
+- Artifact substitution rejection.
+- Fail-closed incident closure policy.
+
+Not established:
+- Independent source authenticity.
+- Independent common incident identity.
+- Complete persistence investigation coverage.
+- IIS-specific compromise detection accuracy.
+- Production containment.
+
+No signed declaration or favorable observation alone
+authorizes incident closure.
