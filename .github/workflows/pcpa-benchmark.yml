@@ -2,6 +2,8 @@ name: PCPA Benchmark 001
 
 on:
   workflow_dispatch:
+  push:
+    branches: [pcpa-bench-001]
 
 permissions:
   contents: read
