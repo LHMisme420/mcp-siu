@@ -16,6 +16,7 @@ dependencies = ["mcp-authscan>=1.1.56", "cryptography>=42", "opentimestamps>=0.4
 test = ["pytest", "cryptography"]
 
 [project.scripts]
+mcp-siu-pcpa-events = "mcp_siu.pcpa_cli:main"
 mcp-siu-pcpa = "mcp_siu.pcpa:main"
 mcp-siu = "mcp_siu.__main__:main"
 mcp-siu-traffic = "mcp_siu.traffic:main"

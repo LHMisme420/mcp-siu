@@ -120,3 +120,25 @@ The implementation is not a NemesIIS-specific detector.
 Synthetic fixtures qualify rule behavior only.
 
 No production collection, execution or remediation occurs.
+
+## Signed Windows analysis receipts
+
+The mcp-siu-pcpa-events command analyzes Windows Event XML
+and optionally signs the resulting assessment using Ed25519.
+
+Verification requires the original XML and trusted public key.
+It checks the signature, original source digest and semantic
+recomputation of the complete analysis.
+
+A valid signature cannot establish that the original XML
+was genuinely produced by Windows or that logs are complete.
+
+Analysis exits 20 because persistence remains indeterminate.
+Verification exits 0 only when receipt verification succeeds.
+Exit 0 from verification does not establish containment.
+
+Evidence output uses exclusive creation and owner-only
+permissions. Existing output files are not overwritten.
+
+The current signing CLI accepts unencrypted PEM private keys.
+Protect these keys using appropriate filesystem permissions.

@@ -171,7 +171,11 @@ def analyze(record):
         "window_start": start.isoformat(),
         "window_end": end.isoformat(),
         "input_sha256": hashlib.sha256(
-            canonical(record)
+            canonical({
+                **record,
+                "window_start": start.isoformat(),
+                "window_end": end.isoformat(),
+            })
         ).hexdigest(),
         "events_received": len(events),
         "unique_events": len(seen),
