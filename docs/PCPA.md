@@ -178,3 +178,23 @@ independently verified PCAA and PCPA evidence artifacts.
 Actual artifact verification, asset and observation-window
 binding, investigation completeness and independent
 qualification remain required.
+
+## Combined artifact verification
+
+The integration layer invokes the MCP AuthScan PCAA lifecycle
+signature verifier and the PCPA XML receipt verifier.
+
+Classifications are extracted only from verified artifacts.
+
+Individual artifact verification does not establish that
+the artifacts concern the same asset, incident or observation
+window.
+
+Combined containment remains NOT_ESTABLISHED and closure
+authorization remains false.
+
+Integration tests exercise genuine PCPA signatures and
+upstream PCAA rejection behavior. Favorable PCAA policy
+branches currently use mocked verification.
+
+A genuine paired-artifact laboratory test remains required.
