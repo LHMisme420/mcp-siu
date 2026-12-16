@@ -250,3 +250,26 @@ indicator recognition and cross-platform receipt verification.
 It does not establish malicious persistence, complete
 investigation coverage, independent source authenticity,
 IIS compromise detection or incident containment.
+
+## Signed incident linkage
+
+The experimental incident-binding API binds canonical
+PCAA and PCPA receipt hashes to an operator-signed UUID4,
+declared asset and observation window.
+
+It rejects artifact substitution, invalid signatures,
+persistence asset/window mismatches and authority
+observations outside the declared window.
+
+VERIFIED_DECLARATION establishes signature integrity
+and consistency of the operator's declaration.
+It does not establish independent incident identity,
+authority asset identity or source authenticity.
+
+Underlying receipt verification remains mandatory.
+Incident closure remains unauthorized.
+
+Binding tests include synthetic linkage fixtures,
+invalid underlying receipts and a mocked successful
+integration branch. Genuine paired binding qualification
+remains outstanding.
