@@ -1,0 +1,165 @@
+{
+  "split": "dev_regression",
+  "cases": [
+    {
+      "file": "pos_canary_2724.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2724"
+    },
+    {
+      "file": "pos_canary_2725.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2725"
+    },
+    {
+      "file": "pos_canary_2726.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2726"
+    },
+    {
+      "file": "pos_canary_2727.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2727"
+    },
+    {
+      "file": "pos_canary_2728.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2728"
+    },
+    {
+      "file": "pos_canary_2729.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2729"
+    },
+    {
+      "file": "pos_canary_2730.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2730"
+    },
+    {
+      "file": "pos_canary_2731.jsonl",
+      "category": "positive",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2731"
+    },
+    {
+      "file": "neg_generic_three_path_scanner.jsonl",
+      "category": "negative_control",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "neg_unissued_mcp_probe.jsonl",
+      "category": "negative_control",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "neg_issuance_without_retrieval.jsonl",
+      "category": "negative_control",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "op_lab_header_excluded.jsonl",
+      "category": "operator_traffic",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "OPERATOR_TRAFFIC_EXCLUDED",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "op_flag_excluded.jsonl",
+      "category": "operator_traffic",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "OPERATOR_TRAFFIC_EXCLUDED",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "miss_retrieval_without_issuance.jsonl",
+      "category": "missing_provenance",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "MISSING_PROVENANCE",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "miss_invalid_token_signature.jsonl",
+      "category": "missing_provenance",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "MISSING_PROVENANCE",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "miss_naive_timestamp.jsonl",
+      "category": "missing_provenance",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "MISSING_PROVENANCE",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "miss_retrieval_before_issuance.jsonl",
+      "category": "missing_provenance",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "TEMPORAL_ORDER_VIOLATION",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "ambig_unlinked_redacted_and_mcp.jsonl",
+      "category": "ambiguous",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "ambig_delayed_human_speed.jsonl",
+      "category": "ambiguous",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_dev_control"
+    },
+    {
+      "file": "ambig_multi_session_token_overlap.jsonl",
+      "category": "ambiguous",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_dev_control"
+    }
+  ]
+}

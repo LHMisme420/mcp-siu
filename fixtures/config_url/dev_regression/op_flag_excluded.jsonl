@@ -1,0 +1,2 @@
+{"client": "dev_op_2", "headers": {}, "issued_token_id": "tok-op-2", "method": "GET", "operator_traffic": true, "path": "/mcp.json", "response_status": 200, "ts": "2026-12-19T14:05:00.000Z"}
+{"client": "dev_op_2", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-op-2", "token_valid": true, "ts": "2026-12-19T14:05:00.200Z"}

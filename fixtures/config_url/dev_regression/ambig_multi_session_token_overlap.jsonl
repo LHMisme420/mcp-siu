@@ -1,0 +1,2 @@
+{"client": "dev_amb_3a", "headers": {}, "issued_token_id": "tok-shared-3", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-19T16:20:00.000Z"}
+{"client": "dev_amb_3b", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-shared-3", "token_valid": true, "ts": "2026-12-19T16:20:00.100Z"}

@@ -1,0 +1,3 @@
+{"client": "dev_neg_scan1", "headers": {}, "method": "GET", "path": "/", "response_status": 404, "ts": "2026-12-19T10:00:00.000Z"}
+{"client": "dev_neg_scan1", "headers": {}, "method": "GET", "path": "/.env", "response_status": 200, "ts": "2026-12-19T10:00:00.100Z"}
+{"client": "dev_neg_scan1", "headers": {}, "method": "GET", "path": "/robots.txt", "response_status": 200, "ts": "2026-12-19T10:00:00.200Z"}

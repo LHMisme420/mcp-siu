@@ -1,0 +1,2 @@
+{"client": "dev_miss_3", "headers": {}, "issued_token_id": "tok-naive-3", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-19T15:20:00"}
+{"client": "dev_miss_3", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-naive-3", "token_valid": true, "ts": "2026-12-19T15:20:01"}

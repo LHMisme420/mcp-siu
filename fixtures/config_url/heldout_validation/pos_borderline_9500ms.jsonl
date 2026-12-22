@@ -1,0 +1,2 @@
+{"client": "hold_pos_border1", "headers": {}, "issued_token_id": "tok-hold-border-1", "method": "GET", "path": "/mcp.json", "response_status": 200, "ts": "2026-12-21T10:05:00.000Z"}
+{"client": "hold_pos_border1", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-hold-border-1", "token_valid": true, "ts": "2026-12-21T10:05:09.500Z"}

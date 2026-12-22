@@ -1,0 +1,2 @@
+{"client": "dev_miss_2", "headers": {}, "id": 1, "issued_token_id": "tok-bad-2", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-19T15:10:00.000Z"}
+{"client": "dev_miss_2", "headers": {}, "id": 2, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-bad-2", "token_valid": false, "ts": "2026-12-19T15:10:00.150Z"}

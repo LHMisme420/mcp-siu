@@ -1,0 +1,2 @@
+{"client": "hold_fail_iss", "headers": {}, "issued_token_id": "tok-404", "method": "GET", "path": "/.mcp.json", "response_status": 404, "ts": "2026-12-21T11:00:00.000Z"}
+{"client": "hold_fail_iss", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-404", "token_valid": true, "ts": "2026-12-21T11:00:00.100Z"}

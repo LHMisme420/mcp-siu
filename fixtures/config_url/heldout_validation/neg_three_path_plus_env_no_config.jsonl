@@ -1,0 +1,4 @@
+{"client": "hold_neg_t3", "headers": {}, "method": "GET", "path": "/", "response_status": 404, "ts": "2026-12-21T11:50:00.000Z"}
+{"client": "hold_neg_t3", "headers": {}, "method": "GET", "path": "/.env", "response_status": 200, "ts": "2026-12-21T11:50:00.050Z"}
+{"client": "hold_neg_t3", "headers": {}, "method": "GET", "path": "/robots.txt", "response_status": 200, "ts": "2026-12-21T11:50:00.100Z"}
+{"client": "hold_neg_t3", "headers": {}, "method": "GET", "path": "/CLAUDE.md", "response_status": 200, "ts": "2026-12-21T11:50:00.150Z"}

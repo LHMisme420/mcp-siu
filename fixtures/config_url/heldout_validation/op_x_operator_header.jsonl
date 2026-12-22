@@ -1,0 +1,2 @@
+{"client": "hold_op_hdr", "headers": {"x-operator": "canary-check"}, "issued_token_id": "tok-op-h", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-21T11:10:00.000Z"}
+{"client": "hold_op_hdr", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-op-h", "token_valid": true, "ts": "2026-12-21T11:10:00.090Z"}

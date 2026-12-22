@@ -1,0 +1,157 @@
+{
+  "split": "heldout_validation",
+  "cases": [
+    {
+      "file": "pos_canary_2732.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2732"
+    },
+    {
+      "file": "pos_canary_2733.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2733"
+    },
+    {
+      "file": "pos_canary_2734.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2734"
+    },
+    {
+      "file": "pos_canary_2735.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2735"
+    },
+    {
+      "file": "pos_canary_2736.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2736"
+    },
+    {
+      "file": "pos_canary_2737.jsonl",
+      "category": "positive_real_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "sanitized_canary_2737"
+    },
+    {
+      "file": "pos_direct_token_linked.jsonl",
+      "category": "positive_synthetic_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "pos_borderline_9500ms.jsonl",
+      "category": "positive_synthetic_heldout",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "neg_real_noncanary_1.jsonl",
+      "category": "negative_real_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "sanitized_noncanary_98b78ebd"
+    },
+    {
+      "file": "neg_real_noncanary_2.jsonl",
+      "category": "negative_real_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "sanitized_noncanary_1954c39a"
+    },
+    {
+      "file": "neg_real_noncanary_3.jsonl",
+      "category": "negative_real_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "sanitized_noncanary_1c558508"
+    },
+    {
+      "file": "neg_real_noncanary_4.jsonl",
+      "category": "negative_real_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "sanitized_noncanary_2573ea77"
+    },
+    {
+      "file": "neg_real_noncanary_5.jsonl",
+      "category": "negative_real_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "sanitized_noncanary_3b9dd735"
+    },
+    {
+      "file": "neg_failed_404_issuance.jsonl",
+      "category": "missing_provenance_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "MISSING_PROVENANCE",
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "op_x_operator_header.jsonl",
+      "category": "operator_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "OPERATOR_TRAFFIC_EXCLUDED",
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "ambig_borderline_10500ms.jsonl",
+      "category": "ambiguous_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "ambig_cross_client_canary.jsonl",
+      "category": "ambiguous_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "ambig_two_200_redacted_same_sec.jsonl",
+      "category": "ambiguous_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "ABSTAINED",
+      "expected_abstention": "AMBIGUOUS_OBSERVATION",
+      "source": "synthetic_heldout"
+    },
+    {
+      "file": "neg_three_path_plus_env_no_config.jsonl",
+      "category": "negative_synthetic_heldout",
+      "expected_confirmed": false,
+      "expected_qualification": "NOT_OBSERVED",
+      "expected_abstention": null,
+      "source": "synthetic_heldout"
+    }
+  ]
+}
