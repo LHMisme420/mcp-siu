@@ -1,45 +1,53 @@
-# Cloudflare D1 Provenance Enrichment (`d1-provenance-enrichment-v1`)
+# D1 Provenance Enrichment & Final Release Hardening (`d1-provenance-enrichment-v1`)
 
 ## Purpose
+`mcp_siu.d1_provenance` is a deterministic, read-only provenance enrichment layer sitting between raw Cloudflare D1 telemetry (`requests` and `canary_hits`) and the frozen `mcp_siu.config_url.analyze_config_url_retrieval()` behavioral detector.
 
-Raw Cloudflare D1 `canary_hits` rows do not store `issuance_request_id` or `issued_ts`, and `LATID-1.0` telemetry redacts non-allowlisted paths to `/redacted/<32-hex>`. When a client issues a burst of HTTP 200 `/redacted/*` requests within the same second, the frozen `mcp-siu` detector (`mcp_siu/config_url.py`, commit `1d1432df`) intentionally abstains with `AMBIGUOUS_OBSERVATION` (or `MISSING_PROVENANCE` when `issued_ts` is absent).
+It resolves `issuance_request_id` and `issued_ts` strictly from verifiable token provenance and request records, while enforcing three production release-hardening controls without modifying the frozen detector rules (`mcp_siu/config_url.py`, `mcp_siu/engine.py`, `mcp_siu/traffic.py`):
 
-`mcp_siu/d1_provenance.py` provides a deterministic, read-only provenance enrichment layer between raw Cloudflare D1 exports and the frozen `analyze_config_url_retrieval()` detector.
+---
 
-## Core Guarantees
+## Pillar 1: Versioned Issuing-Path Configuration (`d1-issuing-path-manifest-v1`)
+- **Manifest schema:** `parse_issuing_path_manifest()` / `load_issuing_path_manifest()` validates `schema == "d1-issuing-path-manifest-v1"`, `manifest_version`, `manifest_id`, `source`/`owner`, timezone-aware `created_at`, and ordered `rotations` epochs (`epoch_id`, `hmac_key_id`, `effective_from`, `effective_until`, `surface_issuing_paths`).
+- **Load-time safety:** Rejects duplicate `epoch_id` values, malformed timestamps, inverted intervals (`effective_until <= effective_from`), overlapping rotation epochs for the same surface, and ambiguous simultaneous use of both `issuing_path_manifest` and legacy `surface_issuing_paths`.
+- **Sealed provenance:** Computes a deterministic canonical `manifest_sha256` recorded in `enrichment_provenance.manifest`, alongside per-event `manifest_epoch_id` and `manifest_hmac_key_id`.
+- **Rotation & staleness abstention:** Selects the epoch satisfying `effective_from <= issued_ts < effective_until`. If `issued_ts` falls before the first epoch, after `effective_until`, or inside a rotation gap (`STALE_MAPPING`), or if the surface is absent from the active epoch (`UNKNOWN_SURFACE_MAPPING`), enrichment emits neither `issuance_request_id` nor `issued_ts`, guaranteeing safe abstention in the frozen detector without inferred issuance.
+- **Coverage alerting:** Every enrichment run computes `coverage_summary` (`total_canary_hits`, `resolved`, `unresolved`, `coverage_rate`, `min_coverage_threshold` default `0.95`) and structured `coverage_alerts`:
+  - `COVERAGE_BELOW_THRESHOLD`
+  - `STALE_MAPPING_DETECTED`
+  - `UNKNOWN_SURFACE_MAPPING_DETECTED`
+  - `KEY_ROTATION_MISMATCH_SUSPECTED`
+  - `PLAINTEXT_PATH_DETECTED`
 
-1. **Read-only:** Never mutates raw D1 files, databases, or historical evidence.
-2. **Zero fabrication:** Emits `issuance_request_id` and `issued_ts` **only** when verifiable token provenance and request telemetry uniquely identify a single preceding `HTTP 200 GET` issuing request for the same client.
-3. **Safe abstention:** Missing, malformed, invalid, conflicting, inverted, or ambiguous evidence never receives fabricated provenance and preserves safe abstention in the frozen detector.
-4. **Frozen detector preservation:** `mcp_siu/config_url.py`, `mcp_siu/engine.py`, and `mcp_siu/traffic.py` are untouched; verdict semantics (`CLEAN`, `SUSPECT`, `COMPROMISED`, `INDETERMINATE`) and `instruction_following = NOT_ESTABLISHED` qualification are preserved unchanged.
-5. **No secret leakage:** Raw Ed25519 signature suffixes in `canary_hits.token` are stripped prior to sanitization; only a non-secret SHA-256 digest of the token prefix (`d1-prefix-<16-hex>`) is emitted as `token_id`.
-6. **Deterministic:** Requests and canary hits are sorted canonically by `(ts, id)` (never relying on D1 row-ID insertion order) and sealed with `mcp_siu.behavior.seal()`.
+---
 
-## Resolution Rules
+## Pillar 2: Cryptographic Trust Boundary (`token_assurance`)
+Every enriched event and the top-level `trust_boundary` audit block classify token assurance explicitly:
+- **`CRYPTOGRAPHICALLY_VERIFIED`**: Assigned **only** when an authorized Ed25519 public key (PEM, 32-byte raw/hex/base64url, or `key_id -> key` registry) is configured and `Ed25519PublicKey.verify(signature, prefix_bytes)` succeeds offline. `offline_signature_verified` is `true` at the report level only when every resolved event was `CRYPTOGRAPHICALLY_VERIFIED`.
+- **`WORKER_ATTESTED`**: Assigned when independent verification is unavailable (no verification key configured, or input row lacks raw signature in default non-strict mode) and the Worker recorded `valid in (1, True)`. Explicitly records `offline_signature_verified: false` and documents the `assurance_dependency` on Cloudflare Worker/D1 attestation.
+- **`VERIFICATION_FAILED`**: Assigned when an authorized key is configured and signature verification fails (forged Worker `valid=1` assertion, tampered prefix, malformed signature, or unauthorized `key_id`) -> `SIGNATURE_VERIFICATION_FAILED`, `valid=False`, safe abstention; or when `require_cryptographic_verification=True` and no key is configured -> `MISSING_VERIFICATION_KEY`, `valid=False`, safe abstention.
+- **Prefix cross-check & zero secret leakage:** If both `token_prefix` and `token` are present and their prefixes disagree, the event is rejected as `TOKEN_MISMATCH`. Raw Ed25519 signature bytes and key material never appear in JSONL, logs, or audit reports.
 
-For each `canary_hit` row on an eligible surface (`CONFIG_ISSUANCE_SURFACES`):
+---
 
-1. **Token validity & structure:** Require `valid in (1, True)` and a structurally valid non-secret prefix `<surface_code><6-char base36 epoch><8-hex client_prefix>` within plausible UTC bounds (`2020-01-01` to `2100-01-01`). Verify `surface_code` matches `SURFACE_CODE_MAP[surface]` (`k` for `decoy-mcp-json`), and if integer `delay_s` is present verify `|((hit_epoch_s - issued_epoch_s) - delay_s)| <= 1`. Failures -> `INVALID_TOKEN` or `TOKEN_MISMATCH` (sets sanitized `valid=false`).
-2. **Client provenance:** Require `issued_client == hit_client == decoded_client_prefix`, unambiguous resolution to a single 16-hex request client, and retrieval `request_id` ownership by the same client. Failures -> `CLIENT_MISMATCH`.
-3. **Temporal ordering:** Reject `issued_epoch_s > int(hit_ts)` or candidate issuing requests with `req.ts > hit_ts` as `TIMESTAMP_INVERSION`. Order candidates strictly by parsed UTC timestamp `ts` so concurrent D1 `requests.id` inversions (e.g., hits `2726` and `2731`) still resolve cleanly when `req.ts <= hit_ts`.
-4. **Strict uniqueness:** Filter same-client `HTTP 200 GET` requests in `issued_epoch_s` (restricted to operator-supplied `surface_issuing_paths[surface]` or plaintext `CONFIG_ISSUANCE_PATHS` when mapped; otherwise `CONFIG_ISSUANCE_PATHS` plus `/redacted/*`):
-   - `0` preceding candidates -> `MISSING_ISSUANCE` (or `TIMESTAMP_INVERSION` if only post-hit candidates exist).
-   - `>= 2` preceding candidates -> `AMBIGUOUS_CANDIDATES` (emits verified `issued_ts` without `issuance_request_id` so the frozen detector abstains with `AMBIGUOUS_OBSERVATION`).
-   - Exactly `1` preceding candidate -> `RESOLVED` (emits `issuance_request_id` and `issued_ts`).
+## Pillar 3: Plaintext-Path Safety & Verdict Gating
+- **Path classification:** Classifies every request path and configured issuing path as `HMAC_REDACTED` (`^/redacted/[0-9a-f]{32}$` with no query/fragment), `SAFE_PUBLIC` (`/mcp`, `/`, `/robots.txt`, `/favicon.ico`, `/health`, `/healthz` with no query/fragment), or `UNREDACTED_PLAINTEXT` (any other path or any path carrying a query string or fragment).
+- **Storage mode & audit block:** Emits `plaintext_path_safety` (`storage_mode`: `HMAC_REDACTED` | `SAFE_PUBLIC_ONLY` | `MIXED` | `PLAINTEXT_UNREDACTED`, `unredacted_issuing_paths_detected`, counts, and `sensitive_paths_suppressed`) and raises `PLAINTEXT_PATH_DETECTED` whenever unredacted paths are present.
+- **Zero plaintext leakage (default `redact_plaintext_paths=True`):** Replaces sensitive unredacted paths with deterministic non-reversible `/redacted/local-<sha256[:16]>` digests in emitted JSONL and `enrichment_provenance`, and strips query strings from safe public endpoints (e.g., `/mcp?api_key=... -> /mcp`).
+- **Closure of frozen `config_url.py:346` plaintext multi-candidate fallback:**
+  1. With `redact_plaintext_paths=True` (default), duplicated plaintext issuing candidates (e.g. 2x `HTTP 200 GET /.mcp.json` in the same second) are emitted as `/redacted/local-<hash>` without `issuance_request_id`, causing frozen `config_url.py` to **natively return `ABSTAINED (AMBIGUOUS_OBSERVATION)`**.
+  2. In `enrich_and_detect()`, `pipeline_verdict_gate` additionally enforces `enrichment_status == "RESOLVED"` (and `CRYPTOGRAPHICALLY_VERIFIED` in strict mode) on every detector finding, suppressing any un-resolved finding even if redaction was explicitly disabled.
 
-## Provenance & Limitations
+---
 
-- `enrichment_provenance.offline_signature_verified` is explicitly `false`: `valid=1` reflects the Cloudflare Worker's recorded Ed25519 check and is not re-verified offline.
-- `enrichment_provenance.surface_issuing_paths` and `surface_mapping_source` are recorded inside the sealed audit report so every run documents whether an operator-supplied redacted-path mapping was used.
-- Without `surface_issuing_paths`, same-second `/redacted/*` bursts safely abstain as `AMBIGUOUS_CANDIDATES` / `AMBIGUOUS_OBSERVATION`.
-
-## CLI Usage
-
+## CLI Usage (`mcp-siu-d1-enrich`)
 ```bash
 mcp-siu-d1-enrich \
-  --requests raw_d1_client_requests.json \
-  --canary-hits raw_d1_canary_hit.json \
-  --surface-path decoy-mcp-json=/redacted/75414f17b54e402ce3c03eaeb3fe6930 \
-  --surface-mapping-source operator_decoy_manifest_v1 \
+  --requests raw_requests.json \
+  --canary-hits raw_canary_hits.json \
+  --issuing-path-manifest issuing_paths_manifest.json \
+  --verify-pubkey-pem prod-v1=/path/to/ed25519_pub.pem \
+  --require-crypto-verification \
+  --min-coverage-threshold 0.95 \
   --run-detector
 ```
