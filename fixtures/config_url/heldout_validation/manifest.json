@@ -116,9 +116,9 @@
     {
       "file": "op_x_operator_header.jsonl",
       "category": "operator_heldout",
-      "expected_confirmed": false,
-      "expected_qualification": "ABSTAINED",
-      "expected_abstention": "OPERATOR_TRAFFIC_EXCLUDED",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
       "source": "synthetic_heldout"
     },
     {

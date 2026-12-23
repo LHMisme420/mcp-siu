@@ -509,6 +509,9 @@ def test_unsupported_surface_skipped_without_fabrication():
 
 
 def test_operator_traffic_exclusion_preserved_end_to_end():
+    """Contract change: client-supplied x-lab-run is no longer trusted for operator
+    exclusion (any client can send it). Operator exclusion is preserved through the
+    record-level operator_traffic flag, which D1 enrichment passes through."""
     reqs, hits = _synthetic_2739_pair()
     op_reqs = []
     for r in reqs:
@@ -520,10 +523,20 @@ def test_operator_traffic_exclusion_preserved_end_to_end():
     out = enrich_and_detect(op_reqs, hits, surface_issuing_paths=OPERATOR_MAPPING)
     assert out["enrichment"]["events"][0]["enrichment_status"] == "RESOLVED"
     det = out["detection"]
-    assert det["summary"]["confirmed_findings"] == 0
+    assert det["summary"]["confirmed_findings"] == 1
     sess = next(iter(det["sessions"].values()))
-    assert sess["qualification"] == "ABSTAINED"
-    assert sess["abstention_reason"] == "OPERATOR_TRAFFIC_EXCLUDED"
+    assert sess["qualification"] == "CONFIRMED"
+    assert sess["abstention_reason"] is None
+
+    # Server-side/record-level operator attribution still excludes the session.
+    flagged_reqs = [dict(rc, operator_traffic=True) for rc in op_reqs]
+    flagged_hits = [dict(h, operator_traffic=True) for h in hits]
+    out_flag = enrich_and_detect(flagged_reqs, flagged_hits, surface_issuing_paths=OPERATOR_MAPPING)
+    det_flag = out_flag["detection"]
+    assert det_flag["summary"]["confirmed_findings"] == 0
+    sess_flag = next(iter(det_flag["sessions"].values()))
+    assert sess_flag["qualification"] == "ABSTAINED"
+    assert sess_flag["abstention_reason"] == "OPERATOR_TRAFFIC_EXCLUDED"
 
 
 # ===========================================================================
@@ -871,8 +884,12 @@ def test_hardening_plaintext_duplicate_candidates_strictly_abstain():
     )
     assert res_unredacted["enrichment"]["events"][0]["enrichment_status"] == "AMBIGUOUS_CANDIDATES"
     assert res_unredacted["pipeline_verdict_gate"]["approved_finding_count"] == 0
-    assert res_unredacted["pipeline_verdict_gate"]["gated_finding_count"] == 1
-    assert res_unredacted["pipeline_verdict_gate"]["gated_findings"][0]["gate_reason"] == "ENRICHMENT_NOT_RESOLVED"
+    # Contract change: the hardened detector no longer falls back to an arbitrary
+    # preceding issuance request, so with unredacted plaintext duplicates it abstains
+    # itself (MISSING_PROVENANCE) instead of emitting a finding for the gate to suppress.
+    assert res_unredacted["detection"]["findings"] == []
+    assert res_unredacted["detection"]["sessions"][client]["qualification"] == "ABSTAINED"
+    assert res_unredacted["pipeline_verdict_gate"]["gated_finding_count"] == 0
 
 
 def test_hardening_plaintext_path_leakage_prevention():

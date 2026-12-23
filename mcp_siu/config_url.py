@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import defaultdict
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -42,7 +43,12 @@ CONFIG_ISSUANCE_SURFACES = frozenset({
     "mcp-config-json",
 })
 DEFAULT_RETRIEVAL_PATHS = frozenset({"/mcp"})
-OPERATOR_HEADER_KEYS = frozenset({"x-lab-run", "x-operator", "x-operator-test"})
+# Client-supplied request headers (x-lab-run, x-operator, x-operator-test) are NOT
+# trusted for operator exclusion: any client can send them. Operator exclusion relies
+# only on the record-level operator_traffic flag (passed through by the collector /
+# D1 enrichment when set server-side) and caller-supplied allowlists.
+MIN_CLIENT_PREFIX_LEN = 8
+TOKEN_ID_FIELDS = ("token_id", "issued_token_id", "retrieved_token_id")
 
 LIMITATIONS = [
     "Timing and path similarity are supporting indicators only, not proof of prompt-injection or instruction-following.",
@@ -83,11 +89,39 @@ def _norm_path(raw_path: str) -> str:
     return urlparse(raw_path).path
 
 
+def _norm_token_id(value) -> str | None:
+    """Normalize a token identifier: strip whitespace; non-strings and blanks become None."""
+    if not isinstance(value, str):
+        return None
+    v = value.strip()
+    return v or None
+
+
+def _is_strictly_valid_token(value) -> bool:
+    """True only for boolean True or integer 1 (not 0, False, None, strings, floats)."""
+    return (isinstance(value, bool) and value is True) or (type(value) is int and value == 1)
+
+
+def _is_explicitly_invalid_token(value) -> bool:
+    return (isinstance(value, bool) and value is False) or (type(value) is int and value == 0)
+
+
+def _is_successful_issuance_status(status) -> bool:
+    """Issuance must be a body-bearing 2xx response: integer (not bool) 200..299 excluding 204."""
+    return type(status) is int and 200 <= status < 300 and status != 204
+
+
 def _client_matches(prefix_or_full: str | None, client: str) -> bool:
+    """Directional match: exact equality, or prefix_or_full is a prefix (>= 8 chars) of client."""
     if not isinstance(prefix_or_full, str) or not prefix_or_full.strip():
         return False
+    if not isinstance(client, str):
+        return False
     a = prefix_or_full.strip()
-    return client == a or client.startswith(a) or a.startswith(client)
+    b = client.strip()
+    if a == b:
+        return True
+    return len(a) >= MIN_CLIENT_PREFIX_LEN and len(b) > len(a) and b.startswith(a)
 
 
 def _is_operator_record(
@@ -98,9 +132,6 @@ def _is_operator_record(
 ) -> tuple[bool, str | None]:
     if rec.get("operator_traffic") is True:
         return True, "operator_traffic_flag"
-    for hk in OPERATOR_HEADER_KEYS:
-        if hk in headers and headers[hk].strip():
-            return True, f"operator_header:{hk}"
     client = rec.get("client")
     if isinstance(client, str) and any(_client_matches(oc, client) for oc in operator_clients):
         return True, "operator_client_allowlist"
@@ -208,22 +239,22 @@ def _evaluate_session(
         path = _norm_path(r["path"])
         status = r.get("response_status")
         explicit_issue = (
-            bool(r.get("issued_token_id"))
+            r.get("issued_token_id") is not None
             or bool(r.get("issued_url"))
             or (r.get("issued_surface") in CONFIG_ISSUANCE_SURFACES)
         )
         path_is_config = path.lower() in CONFIG_ISSUANCE_PATHS
         if explicit_issue or path_is_config:
-            if status is not None and (not isinstance(status, int) or status >= 400):
-                failed_issuance_candidates.append(r)
-            else:
+            if _is_successful_issuance_status(status):
                 issuance_candidates.append(r)
-        elif path.startswith("/redacted/") and status == 200:
+            else:
+                failed_issuance_candidates.append(r)
+        elif path.startswith("/redacted/") and type(status) is int and status == 200:
             redacted_only_candidates.append(r)
 
         explicit_retrieval = (
-            bool(r.get("retrieved_token_id"))
-            or bool(r.get("token_id"))
+            r.get("retrieved_token_id") is not None
+            or r.get("token_id") is not None
             or (r.get("observation_source") == "CONFIG_URL_FOLLOWED")
         )
         if explicit_retrieval or path in retrieval_paths:
@@ -235,8 +266,8 @@ def _evaluate_session(
         or failed_issuance_candidates
         or canaries
         or any(
-            bool(r.get("retrieved_token_id"))
-            or bool(r.get("token_id"))
+            r.get("retrieved_token_id") is not None
+            or r.get("token_id") is not None
             or r.get("observation_source") == "CONFIG_URL_FOLLOWED"
             for r in reqs
         )
@@ -340,14 +371,21 @@ def _evaluate_session(
                     None, None, c, None,
                 ))
                 continue
-            matches = [
-                r for r in retrieval_candidates
-                if r["_ts"] is not None
-                and (
-                    (tok and (r.get("retrieved_token_id") == tok or r.get("token_id") == tok))
-                    or abs((r["_ts"] - c_ts).total_seconds()) <= 1.0
-                )
-            ]
+            matches = []
+            for r in retrieval_candidates:
+                if r["_ts"] is None:
+                    continue
+                r_tok = r.get("retrieved_token_id")
+                if r_tok is None:
+                    r_tok = r.get("token_id")
+                # A candidate carrying a different token, or an explicitly invalid
+                # token, cannot be the retrieval for this canary hit.
+                if tok and r_tok is not None and r_tok != tok:
+                    continue
+                if _is_explicitly_invalid_token(r.get("token_valid")):
+                    continue
+                if (tok and r_tok == tok) or abs((r["_ts"] - c_ts).total_seconds()) <= 1.0:
+                    matches.append(r)
             hit_req = matches[0] if matches else None
 
         if hit_req is None:
@@ -358,48 +396,82 @@ def _evaluate_session(
             ))
             continue
 
-        # Locate issuing request: explicit issuance_request_id, token_id match, or HTTP 200 issuer in issued_ts second
+        # Locate issuing request: explicit issuance_request_id, exact token_id match, or a
+        # single HTTP 200 issuer in the issued_ts second. Never fall back to an arbitrary
+        # preceding issuance request without verified linkage.
         iss_req = None
-        if c.get("issuance_request_id") is not None:
-            iss_req = req_by_id.get(c["issuance_request_id"])
-            if iss_req is not None and isinstance(iss_req.get("response_status"), int) and iss_req["response_status"] >= 400:
-                iss_req = None
-        if iss_req is None and tok:
+        link_conflict: str | None = None
+        c_issued_dt = _parse_ts(c["issued_ts"]) if isinstance(c.get("issued_ts"), str) else None
+        explicit_iss_id = c.get("issuance_request_id")
+        if explicit_iss_id is not None:
+            cand = req_by_id.get(explicit_iss_id)
+            if cand is None:
+                link_conflict = "Canary issuance_request_id does not reference any request in this session."
+            else:
+                cand_tok = cand.get("issued_token_id")
+                cand_surface = cand.get("issued_surface")
+                if not _is_successful_issuance_status(cand.get("response_status")):
+                    link_conflict = "Canary issuance_request_id references a request without a successful body-bearing 2xx response."
+                elif tok and cand_tok is not None and cand_tok != tok:
+                    link_conflict = "Canary issuance_request_id references an issuance request carrying a different issued_token_id."
+                elif cand_surface is not None and cand_surface != c.get("surface"):
+                    link_conflict = "Canary issuance_request_id references an issuance request with a different issued_surface."
+                elif c.get("issued_ts") is not None and c_issued_dt is None:
+                    link_conflict = "Canary issued_ts is present but is not a valid timezone-aware timestamp."
+                elif (
+                    c_issued_dt is not None
+                    and cand["_ts"] is not None
+                    and int(cand["_ts"].timestamp()) != int(c_issued_dt.timestamp())
+                ):
+                    link_conflict = "Canary issuance_request_id references a request outside the recorded issued_ts second."
+                else:
+                    iss_req = cand
+        if iss_req is None and link_conflict is None and tok:
             tok_iss = [r for r in issuance_candidates if r.get("issued_token_id") == tok]
             if tok_iss:
                 iss_req = tok_iss[0]
-        if iss_req is None:
-            # Match explicit issuance candidates or HTTP 200 config-surface request by timestamp
-            if issuance_candidates:
-                # Prefer issuing request whose timestamp is <= hit_req["_ts"] (closest preceding)
-                preceding = [
-                    r for r in issuance_candidates
-                    if r["_ts"] is not None and hit_req["_ts"] is not None and r["_ts"] <= hit_req["_ts"]
+        if link_conflict is not None:
+            abstention_candidates.append((
+                "MISSING_PROVENANCE",
+                link_conflict,
+                None, hit_req, c, None,
+            ))
+            continue
+        if iss_req is None and not issuance_candidates and c.get("issued_ts"):
+            issued_dt = _parse_ts(c["issued_ts"])
+            if issued_dt is not None and hit_req["_ts"] is not None:
+                # Look for HTTP 200 /redacted/ candidate within the issued_ts second preceding hit
+                in_sec = [
+                    r for r in redacted_only_candidates
+                    if r["_ts"] is not None
+                    and int(r["_ts"].timestamp()) == int(issued_dt.timestamp())
+                    and r["_ts"] <= hit_req["_ts"]
                 ]
-                if preceding:
-                    preceding.sort(key=lambda r: r["_ts"], reverse=True)
-                    iss_req = preceding[0]
-                else:
-                    iss_req = issuance_candidates[0]
-            elif c.get("issued_ts"):
-                issued_dt = _parse_ts(c["issued_ts"])
-                if issued_dt is not None and hit_req["_ts"] is not None:
-                    # Look for HTTP 200 /redacted/ candidate within the issued_ts second preceding hit
-                    in_sec = [
-                        r for r in redacted_only_candidates
-                        if r["_ts"] is not None
-                        and int(r["_ts"].timestamp()) == int(issued_dt.timestamp())
-                        and r["_ts"] <= hit_req["_ts"]
-                    ]
-                    if len(in_sec) == 1:
-                        iss_req = in_sec[0]
-                    elif len(in_sec) > 1:
+                if len(in_sec) == 1:
+                    only = in_sec[0]
+                    only_surface = only.get("issued_surface")
+                    if tok and only.get("issued_token_id") is not None and only.get("issued_token_id") != tok:
                         abstention_candidates.append((
-                            "AMBIGUOUS_OBSERVATION",
-                            "Multiple HTTP 200 redacted requests occurred in the issued_ts second without disambiguating issuance_request_id.",
-                            in_sec[0], hit_req, c, None,
+                            "MISSING_PROVENANCE",
+                            "HTTP 200 redacted request in the issued_ts second carries a different issued_token_id.",
+                            only, hit_req, c, None,
                         ))
                         continue
+                    if only_surface is not None and only_surface != c.get("surface"):
+                        abstention_candidates.append((
+                            "MISSING_PROVENANCE",
+                            "HTTP 200 redacted request in the issued_ts second carries a different issued_surface.",
+                            only, hit_req, c, None,
+                        ))
+                        continue
+                    iss_req = only
+                elif len(in_sec) > 1:
+                    abstention_candidates.append((
+                        "AMBIGUOUS_OBSERVATION",
+                        "Multiple HTTP 200 redacted requests occurred in the issued_ts second without disambiguating issuance_request_id.",
+                        in_sec[0], hit_req, c, None,
+                    ))
+                    continue
 
         if iss_req is None:
             abstention_candidates.append((
@@ -414,8 +486,6 @@ def _evaluate_session(
     # Path B: Direct request-level issuance -> retrieval linkage (via matching token_id or issued_url).
     for iss_req in issuance_candidates:
         iss_tok = iss_req.get("issued_token_id")
-        iss_url = iss_req.get("issued_url")
-        iss_url_path = _norm_path(iss_url) if isinstance(iss_url, str) and iss_url else None
 
         if isinstance(iss_tok, str) and iss_tok in multi_session_tokens:
             abstention_candidates.append((
@@ -428,20 +498,20 @@ def _evaluate_session(
         for ret_req in retrieval_candidates:
             if ret_req is iss_req:
                 continue
-            ret_tok = ret_req.get("retrieved_token_id") or ret_req.get("token_id")
-            if iss_tok and ret_tok:
-                if iss_tok != ret_tok:
-                    continue
-                if ret_req.get("token_valid") is False:
-                    abstention_candidates.append((
-                        "MISSING_PROVENANCE",
-                        "Retrieval token failed validation (token_valid=false).",
-                        iss_req, ret_req, None, None,
-                    ))
-                    continue
-                pairs.append((iss_req, ret_req, None, iss_tok, "token_linked"))
-            elif iss_url_path and _norm_path(ret_req["path"]) == iss_url_path and ret_req.get("token_valid") is True:
-                pairs.append((iss_req, ret_req, None, ret_tok, "url_and_token_linked"))
+            ret_tok = ret_req.get("retrieved_token_id")
+            if ret_tok is None:
+                ret_tok = ret_req.get("token_id")
+            # CONFIRMED via Path B requires actual token linkage on both sides.
+            if not iss_tok or not ret_tok or iss_tok != ret_tok:
+                continue
+            if not _is_strictly_valid_token(ret_req.get("token_valid")):
+                abstention_candidates.append((
+                    "MISSING_PROVENANCE",
+                    "Retrieval token is not strictly validated (token_valid is not true or 1).",
+                    iss_req, ret_req, None, None,
+                ))
+                continue
+            pairs.append((iss_req, ret_req, None, iss_tok, "token_linked"))
 
     # Evaluate collected pairs for temporal ordering and automated latency bound.
     confirmed_pairs: list[tuple[int, dict, dict, dict | None, str | None, str]] = []
@@ -596,9 +666,7 @@ def analyze_config_url_retrieval(
         "finding_type": FINDING_ID,
         "input_sha256": hashlib.sha256(raw).hexdigest(),
         "status": "INDETERMINATE",
-        "parameters": {
-            "max_automated_latency_s": float(max_automated_latency_s),
-        },
+        "parameters": {},
         "findings": [],
         "sessions": {},
         "summary": {
@@ -612,9 +680,14 @@ def analyze_config_url_retrieval(
         "limitations": list(LIMITATIONS),
     }
 
-    if not isinstance(max_automated_latency_s, (int, float)) or max_automated_latency_s < 0:
-        report["reason"] = "max_automated_latency_s must be non-negative"
+    if (
+        type(max_automated_latency_s) not in (int, float)
+        or not math.isfinite(max_automated_latency_s)
+        or max_automated_latency_s < 0
+    ):
+        report["reason"] = "max_automated_latency_s must be a finite non-negative number"
         return seal(report)
+    report["parameters"]["max_automated_latency_s"] = float(max_automated_latency_s)
 
     reqs_by_client: dict[str, list[dict]] = defaultdict(list)
     canaries_by_client: dict[str, list[dict]] = defaultdict(list)
@@ -638,10 +711,13 @@ def analyze_config_url_retrieval(
                     raise ValueError("canary_hit requires client or hit_client")
                 rec["_ts"] = _parse_ts(rec.get("ts"))
                 rec["_line"] = n
+                for tk in TOKEN_ID_FIELDS:
+                    if tk in rec:
+                        rec[tk] = _norm_token_id(rec.get(tk))
                 canaries_by_client[client.strip()].append(rec)
                 tok = rec.get("token_id")
-                if isinstance(tok, str) and tok.strip():
-                    token_clients[tok.strip()].add(client.strip())
+                if tok is not None:
+                    token_clients[tok].add(client.strip())
             else:
                 if not isinstance(rec.get("path"), str) or not rec["path"].strip():
                     raise ValueError("request record requires string path")
@@ -652,11 +728,14 @@ def analyze_config_url_retrieval(
                 rec["_headers"] = _norm_headers(rec.get("headers"))
                 rec["_ts"] = _parse_ts(rec.get("ts"))
                 rec["_line"] = n
+                for tk in TOKEN_ID_FIELDS:
+                    if tk in rec:
+                        rec[tk] = _norm_token_id(rec.get(tk))
                 reqs_by_client[client.strip()].append(rec)
-                for tk in ("issued_token_id", "retrieved_token_id", "token_id"):
+                for tk in TOKEN_ID_FIELDS:
                     tok = rec.get(tk)
-                    if isinstance(tok, str) and tok.strip():
-                        token_clients[tok.strip()].add(client.strip())
+                    if tok is not None:
+                        token_clients[tok].add(client.strip())
             record_count += 1
         except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
             report["reason"] = f"Invalid record at line {n}: {exc}"
@@ -675,9 +754,9 @@ def analyze_config_url_retrieval(
             merged_canaries[matched[0]].extend(c_list)
             for c in c_list:
                 tok = c.get("token_id")
-                if isinstance(tok, str) and tok.strip():
-                    token_clients[tok.strip()].discard(c_key)
-                    token_clients[tok.strip()].add(matched[0])
+                if tok is not None:
+                    token_clients[tok].discard(c_key)
+                    token_clients[tok].add(matched[0])
         else:
             merged_canaries[c_key].extend(c_list)
 

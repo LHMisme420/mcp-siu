@@ -92,9 +92,9 @@
     {
       "file": "op_lab_header_excluded.jsonl",
       "category": "operator_traffic",
-      "expected_confirmed": false,
-      "expected_qualification": "ABSTAINED",
-      "expected_abstention": "OPERATOR_TRAFFIC_EXCLUDED",
+      "expected_confirmed": true,
+      "expected_qualification": "CONFIRMED",
+      "expected_abstention": null,
       "source": "synthetic_dev_control"
     },
     {
