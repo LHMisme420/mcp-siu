@@ -1,2 +1,3 @@
 mcp-authscan>=1.1.56
 pytest
+mcp>=1.0
