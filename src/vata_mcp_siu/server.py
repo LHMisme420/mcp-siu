@@ -1,7 +1,7 @@
 import hashlib, json
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("vata-mcp-siu", stateless_http=True)
+mcp = FastMCP("vata-mcp-siu", stateless_http=True, host="0.0.0.0", port=8081)
 
 
 @mcp.tool()
