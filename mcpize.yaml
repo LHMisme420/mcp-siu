@@ -1,0 +1,4 @@
+name: vata-mcp-siu
+runtime: python
+entry: src/vata_mcp_siu/server.py
+transport: http
