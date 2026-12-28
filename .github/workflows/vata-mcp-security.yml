@@ -18,7 +18,7 @@ jobs:
         uses: LHMisme420/vata-sentinel@d07cbd1c3f4ae0b331e358d41f0ddde04cb9e9a2 # v0.8.0
         with:
           min_severity: MEDIUM
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && steps.vata.outputs.sarif_path != ''
         with:
           sarif_file: ${{ steps.vata.outputs.sarif_path }}
