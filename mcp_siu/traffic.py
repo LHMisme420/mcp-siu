@@ -15,7 +15,7 @@ from datetime import datetime
 from collections import defaultdict
 from urllib.parse import parse_qs, urlparse
 
-RULESET_VERSION = "traffic-0.8.0"
+RULESET_VERSION = "traffic-0.9.0"
 PROBE_THRESHOLD = 40
 MGMT = {"/admin", "/health", "/config", "/debug", "/metrics", "/restart", "/connect", "/stop",
         "/shutdown", "/env", "/status", "/actuator", "/console"}
@@ -264,6 +264,114 @@ def campaigns(sessions, out, gap=WAVE_GAP_S):
     return found
 
 
+# Common requests that carry little information about who sent them.
+WEAK_LINK_GENERIC_PATHS = {"/", "/favicon.ico", "/robots.txt", "/index.html"}
+# Commonly probed paths: the detector's own probe lists plus common metadata and config files.
+# Sharing these says little about who sent the requests, so they are not linking evidence.
+WEAK_LINK_COMMON_PATHS = MGMT | set(AI_CONFIG) | set(AI_INFERENCE) | set(COMPLETION_POST) | {
+    "/mcp", "/sse", "/messages", "/register", "/token", "/authorize", "/jwks",
+    "/openapi.json", "/swagger.json", "/api/config", "/api/v1/version", "/config.js", "/config.json",
+    "/js/env.js", "/readme.md", "/config.php", "/config.xml",
+}
+WEAK_LINK_COMMON_PREFIXES = SENSITIVE + ("/.cursor/", "/.claude/", "/.well-known/")
+WEAK_LINK_MIN_SHARED_RARE = 2
+WEAK_LINK_MIN_JACCARD_RARE = 0.5
+# Library and tool user agents shared by many unrelated clients.
+WEAK_LINK_GENERIC_UA_PREFIXES = ("python-requests/", "python-urllib/", "python-httpx/", "python/", "curl/",
+                                "go-http-client/", "wget/", "libwww-perl", "axios/", "node-fetch/", "okhttp/",
+                                "java/", "apache-httpclient/", "undici", "aiohttp/")
+WEAK_LINK_DISCLAIMER = ("Weak behavioral similarity between flagged waves. It does not establish the same "
+                        "actor or operator, and it does not attribute the activity to an AI agent.")
+
+
+def _weak_common(path):
+    p = path.lower()
+    if p in WEAK_LINK_GENERIC_PATHS or p in WEAK_LINK_COMMON_PATHS or p.startswith(DISCOVERY):
+        return True
+    if p.startswith(WEAK_LINK_COMMON_PREFIXES) or p.endswith(SENSITIVE_EXT):
+        return True
+    return _cred_file(p)
+
+
+def _weak_rare(reqset):
+    return {q for q in reqset if not _weak_common(q[1])}
+
+
+def _weak_generic_ua(uas):
+    return any(u.lower().startswith(WEAK_LINK_GENERIC_UA_PREFIXES) or "aiohttp/" in u.lower() for u in uas)
+
+
+def weak_wave_links(sessions, out, gap=WAVE_GAP_S):
+    """Weaker tier below campaigns. Uses the same flagged units and bursts as campaigns(). Links two
+    bursts separated by more than `gap` seconds when their exact fingerprint (user-agent set plus
+    request set) differs, but only on shared rare requests: paths that are not commonly probed
+    (the detector's management, sensitive-file, credential, AI-config and AI-inference lists,
+    OAuth discovery, common metadata and config files, /, favicon, robots and index).
+    A link needs at least 2 shared rare requests and a rare-request Jaccard of at least 0.5.
+    User agents are not linking evidence; a generic library user agent is reported as such.
+    Waves that share only commonly probed paths are not linked, even with the same user agent.
+    Pairs whose fingerprint already matches are left to campaigns(). A burst with no user-agent
+    is not linked. Links are pairwise, reported with their evidence, and never change a verdict."""
+    units = [(a["actor"], a["members"]) for a in out["actors"]]
+    units += [(sid, [sid]) for sid, v in out["sessions"].items() if "actor" not in v and v["verdict"] != "CLEAN"]
+    bursts = []
+    for unit, members in units:
+        rs = sorted((r for m in members for r in sessions[m] if _ts(r) is not None), key=_ts)
+        cur = []
+        for r in rs + [None]:
+            if cur and (r is None or _ts(r) - _ts(cur[-1]) > gap):
+                uas = sorted({_ua(x) for x in cur})
+                reqset = sorted({(x.get("method", "GET"), _path(x)) for x in cur})
+                bursts.append({"start": _ts(cur[0]), "end": _ts(cur[-1]), "unit": unit,
+                               "clients": sorted({str(x.get("client")) for x in cur}),
+                               "requests": len(cur), "_ua": uas, "_req": set(reqset)})
+                cur = []
+            if r is not None:
+                cur.append(r)
+    bursts.sort(key=lambda b: (b["start"], b["end"], b["unit"]))
+    links = []
+    for i, a in enumerate(bursts):
+        for b in bursts[i + 1:]:
+            if b["start"] - a["end"] <= gap:
+                continue
+            if not a["_ua"] or not b["_ua"] or "" in a["_ua"] or "" in b["_ua"]:
+                continue
+            ua_changed = a["_ua"] != b["_ua"]
+            req_changed = a["_req"] != b["_req"]
+            if not ua_changed and not req_changed:
+                continue  # exact fingerprint: campaigns() already links these
+            da, db = _weak_rare(a["_req"]), _weak_rare(b["_req"])
+            shared = da & db
+            union = da | db
+            jacc = len(shared) / len(union) if union else 0.0
+            if not req_changed:
+                kind = "user_agent_changed_same_requests"
+            elif not ua_changed:
+                kind = "same_user_agent_requests_changed"
+            else:
+                kind = "user_agent_and_requests_changed"
+            # Only shared rare requests count. Commonly probed paths and generic library
+            # user agents are discounted, so a shared generic UA adds no evidence.
+            ok = len(shared) >= WEAK_LINK_MIN_SHARED_RARE and jacc >= WEAK_LINK_MIN_JACCARD_RARE
+            if not ok:
+                continue
+            wave = lambda w: {k: v for k, v in w.items() if not k.startswith("_")}
+            lid = hashlib.sha256(json.dumps([[a["unit"], a["start"]], [b["unit"], b["start"]]]).encode()).hexdigest()[:12]
+            links.append({"link": "W-" + lid, "tier": "weak", "kind": kind,
+                          "waves": [wave(a), wave(b)],
+                          "evidence": {"shared_rare_requests": len(shared),
+                                       "union_rare_requests": len(union),
+                                       "jaccard_rare": round(jacc, 4),
+                                       "shared_requests": [f"{m} {p}" for m, p in sorted(shared)],
+                                       "user_agents": [a["_ua"], b["_ua"]],
+                                       "generic_user_agent": [_weak_generic_ua(a["_ua"]), _weak_generic_ua(b["_ua"])],
+                                       "user_agent_changed": ua_changed,
+                                       "request_set_changed": req_changed,
+                                       "gap_s": round(b["start"] - a["end"], 3)},
+                          "disclaimer": WEAK_LINK_DISCLAIMER})
+    return links
+
+
 def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
     out = {"ruleset_version": RULESET_VERSION, "input_sha256": hashlib.sha256(raw).hexdigest(), "sessions": {}, "actors": [], "campaigns": []}
     sessions = defaultdict(list)
@@ -382,6 +490,7 @@ def analyze(raw: bytes, allowed_origins=(), mcp_path="/mcp"):
         worst = max(worst, act["verdict"], key=rank.get)
     out["actors"] = actors
     out["campaigns"] = campaigns(sessions, out)
+    out["weak_wave_links"] = weak_wave_links(sessions, out)
     out["verdict"] = worst if sessions else "INDETERMINATE"
     return out
 
