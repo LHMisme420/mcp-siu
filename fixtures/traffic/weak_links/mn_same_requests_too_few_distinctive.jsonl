@@ -1,0 +1,6 @@
+{"ts": "2026-12-16T10:00:00Z", "client": "w1-g", "method": "GET", "path": "/api/tags", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-16T10:00:01Z", "client": "w1-g", "method": "GET", "path": "/v1/models", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-16T10:00:02Z", "client": "w1-g", "method": "GET", "path": "/", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-16T14:00:00Z", "client": "w2-g", "method": "GET", "path": "/api/tags", "headers": {"user-agent": "probe-tool/2.0"}, "body": ""}
+{"ts": "2026-12-16T14:00:01Z", "client": "w2-g", "method": "GET", "path": "/v1/models", "headers": {"user-agent": "probe-tool/2.0"}, "body": ""}
+{"ts": "2026-12-16T14:00:02Z", "client": "w2-g", "method": "GET", "path": "/", "headers": {"user-agent": "probe-tool/2.0"}, "body": ""}

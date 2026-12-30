@@ -1,0 +1,11 @@
+{"ts": "2026-12-22T10:00:00Z", "client": "w1-k", "method": "GET", "path": "/api/config", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:01Z", "client": "w1-k", "method": "GET", "path": "/api/models", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:02Z", "client": "w1-k", "method": "GET", "path": "/api/tags", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:03Z", "client": "w1-k", "method": "GET", "path": "/api/v1/version", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:04Z", "client": "w1-k", "method": "GET", "path": "/gradio_api/info", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:05Z", "client": "w1-k", "method": "GET", "path": "/ollama/api/tags", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:06Z", "client": "w1-k", "method": "GET", "path": "/openapi.json", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:07Z", "client": "w1-k", "method": "GET", "path": "/system_stats", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:08Z", "client": "w1-k", "method": "GET", "path": "/v1/models", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T10:00:09Z", "client": "w1-k", "method": "POST", "path": "/api/chat/completions", "headers": {"user-agent": "probe-tool/1.0"}, "body": ""}
+{"ts": "2026-12-22T14:00:00Z", "client": "w2-k", "method": "GET", "path": "/v1/models", "headers": {"user-agent": "browser/1.0"}, "body": ""}

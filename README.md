@@ -111,6 +111,22 @@ request behavior, not intent:** authorized researchers and scanners produce the 
   and the AI-inference scanner (new client ids each wave, 4h17m22s apart). A next-wave estimate is
   given only after 3+ waves whose intervals agree within 10%. A scanner that changes its request
   set or user-agent between waves is not linked.
+- **Weak wave links (traffic-0.9.0).** A separate, weaker tier in `weak_wave_links`, below `campaigns`.
+  It compares the same flagged bursts as campaigns, more than 10 minutes apart, whose
+  fingerprint differs because the user-agent, the request set, or both changed. A link needs
+  shared rare requests: at least 2 paths that are not commonly probed, with a rare-request
+  Jaccard of 0.5 or more. Commonly probed paths do not count: the management, sensitive-file,
+  credential, AI-config and AI-inference lists, OAuth discovery, common metadata and config
+  files, `/`, favicon, robots and index. User-agents are not linking evidence, and a generic
+  library user-agent is reported as such. Waves that share only commonly probed paths are not
+  linked, even when the request set is identical and only the user-agent changed, because
+  unrelated scanners using the same wordlist produce the same evidence. Exact repeats stay in
+  `campaigns` only. A burst with no user-agent is not linked. Each link is pairwise and lists
+  its evidence: shared rare requests, Jaccard, user-agents, and the gap. A weak link is
+  behavioral similarity only. It does not establish the same actor or operator, and it does
+  not attribute the activity to an AI agent. It never changes a session, actor, campaign or
+  overall verdict. Fixtures: `fixtures/traffic/weak_links/`, with unrelated-scanner and
+  rare-shared cases in `tuned/` and a held-out set in `heldout/`.
 - **Cross-client correlation (traffic-0.6.0).** Client ids that share an identical user-agent and
   whose activity overlaps or starts within 5 s are scored together as one actor. A group is reported
   in `actors` only if it has 2+ clients and its combined verdict is not CLEAN, and it can raise the
