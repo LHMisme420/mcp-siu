@@ -1,0 +1,2 @@
+{"client": "dev_amb_2", "headers": {}, "issued_token_id": "tok-slow-2", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-19T16:10:00.000Z"}
+{"client": "dev_amb_2", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-slow-2", "token_valid": true, "ts": "2026-12-19T16:10:45.000Z"}

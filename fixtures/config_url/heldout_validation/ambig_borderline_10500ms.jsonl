@@ -1,0 +1,2 @@
+{"client": "hold_slow_105", "headers": {}, "issued_token_id": "tok-slow-105", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-21T11:20:00.000Z"}
+{"client": "hold_slow_105", "headers": {}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-slow-105", "token_valid": true, "ts": "2026-12-21T11:20:10.500Z"}

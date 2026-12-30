@@ -1,0 +1,2 @@
+{"client": "hold_pos_direct1", "headers": {}, "issued_token_id": "tok-hold-direct-1", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-21T10:00:00.000Z"}
+{"client": "hold_pos_direct1", "headers": {"referer": "https://example.invalid/.mcp.json"}, "method": "GET", "path": "/mcp", "response_status": 401, "retrieved_token_id": "tok-hold-direct-1", "token_valid": true, "ts": "2026-12-21T10:00:00.420Z"}

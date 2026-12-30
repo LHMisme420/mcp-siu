@@ -394,11 +394,22 @@ def main():
     ap.add_argument("--mcp-path", default="/mcp")
     ap.add_argument("--daily-summary", action="store_true")
     ap.add_argument("--behavioral-drift", action="store_true")
+    ap.add_argument("--config-url-retrieval", action="store_true")
     ap.add_argument("--monitoring", help="Monitoring observations JSON")
     ap.add_argument("--qualify", action="store_true")
     a = ap.parse_args()
-    if a.qualify and (a.daily_summary or a.behavioral_drift or a.monitoring):
+    if a.qualify and (a.daily_summary or a.behavioral_drift or a.config_url_retrieval or a.monitoring):
         ap.error("--qualify requires standard traffic analysis")
+    if a.config_url_retrieval:
+        if a.daily_summary or a.behavioral_drift or a.monitoring or a.allow_origin:
+            ap.error("--config-url-retrieval cannot be combined with other analysis options")
+        from mcp_siu.config_url import analyze_config_url_retrieval
+        with open(a.log, "rb") as f:
+            result = analyze_config_url_retrieval(f.read(), retrieval_paths=(a.mcp_path,))
+        print(json.dumps(result, indent=2, sort_keys=True))
+        if result["status"] != "ANALYZED":
+            return 30
+        return 10 if result["findings"] else 0
     if a.behavioral_drift:
         if a.daily_summary or a.monitoring or a.allow_origin or a.mcp_path != "/mcp":
             ap.error("--behavioral-drift cannot be combined with other analysis options")

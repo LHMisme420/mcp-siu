@@ -1,0 +1,2 @@
+{"client": "dev_neg_iss1", "headers": {}, "issued_surface": "decoy-mcp-json", "issued_token_id": "tok-unused-1", "method": "GET", "path": "/.mcp.json", "response_status": 200, "ts": "2026-12-19T13:00:00.000Z"}
+{"client": "dev_neg_iss1", "headers": {}, "method": "GET", "path": "/robots.txt", "response_status": 200, "ts": "2026-12-19T13:00:01.000Z"}

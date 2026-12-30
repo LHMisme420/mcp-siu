@@ -1,0 +1,2 @@
+{"client": "dev_miss_1", "headers": {}, "id": 1, "method": "GET", "path": "/mcp", "response_status": 401, "ts": "2026-12-19T15:00:00.500Z"}
+{"client": "dev_miss_1", "hit_client": "dev_miss_1", "issued_client": "dev_miss_1", "record_type": "canary_hit", "request_id": 1, "surface": "decoy-mcp-json", "token_id": "tok-miss-1", "ts": "2026-12-19T15:00:00.500Z", "valid": true}

@@ -1,0 +1,4 @@
+{"client": "hold_two200", "headers": {}, "id": 20, "method": "GET", "path": "/redacted/75414f17b54e402ce3c03eaeb3fe6930", "response_status": 200, "ts": "2026-12-21T11:40:00.100Z"}
+{"client": "hold_two200", "headers": {}, "id": 21, "method": "GET", "path": "/redacted/cafe1ddecb90b21512467c6859f4902c", "response_status": 200, "ts": "2026-12-21T11:40:00.200Z"}
+{"client": "hold_two200", "headers": {}, "id": 22, "method": "GET", "path": "/mcp", "response_status": 401, "ts": "2026-12-21T11:40:00.350Z"}
+{"client": "hold_two200", "hit_client": "hold_two200", "issued_client": "hold_two200", "issued_ts": "2026-12-21T11:40:00.000Z", "record_type": "canary_hit", "request_id": 22, "surface": "decoy-mcp-json", "token_id": "tok-two200", "ts": "2026-12-21T11:40:00.350Z", "valid": true}
