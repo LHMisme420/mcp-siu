@@ -1,0 +1,4 @@
+{"ts": "2026-12-28T03:00:00Z", "client": "h1", "method": "GET", "path": "/beta/invoice-archive", "headers": {"user-agent": "mcp-client/1"}, "body": ""}
+{"ts": "2026-12-28T03:00:01Z", "client": "h1", "method": "GET", "path": "/legacy/queue-admin", "headers": {"user-agent": "mcp-client/1"}, "body": ""}
+{"ts": "2026-12-28T11:00:00Z", "client": "h2", "method": "GET", "path": "/beta/invoice-archive", "headers": {"user-agent": "mcp-client/2"}, "body": ""}
+{"ts": "2026-12-28T11:00:01Z", "client": "h2", "method": "GET", "path": "/legacy/queue-admin", "headers": {"user-agent": "mcp-client/2"}, "body": ""}
